@@ -1,8 +1,10 @@
 """Simplified Video Renderer Agent: Renders paired `scenes/<name>.html` + `audio_bank/<name>.mp3|.wav`.
 
-Loads `scenes/<name>.html` directly in Playwright, captures frames synced strictly to the
-audio duration (with clean canvas state resets per frame), and pipes JPEG frames into FFmpeg
-to produce `output/<name>.mp4` (1080x1920, 24/30fps).
+Features:
+- Logs browser console errors and page errors so JS issues never fail silently
+- Validates canvas dimensions (>0 x >0) and supports `window.renderFrame(t)` or `window.seekTo(t)`
+- Saves a debug snapshot `output/debug_frame.png` at t=2s and checks pixel brightness
+- Encodes frames via FFmpeg with `-pix_fmt yuv420p` and `-shortest` to match exact audio duration
 """
 
 from __future__ import annotations
@@ -24,7 +26,6 @@ DEFAULT_FPS = 30
 
 
 def find_ffmpeg() -> str | None:
-    """Locate FFmpeg binary from FFMPEG_PATH, system PATH, or WinGet package directory."""
     env_path = os.getenv("FFMPEG_PATH", "").strip()
     if env_path and Path(env_path).exists():
         return env_path
@@ -49,7 +50,6 @@ def find_ffprobe(ffmpeg_bin: str) -> str | None:
 
 
 def get_audio_duration(audio_path: Path, ffmpeg_bin: str) -> float:
-    """Measure exact audio duration in seconds via ffprobe (falling back to ffmpeg stderr)."""
     ffprobe = find_ffprobe(ffmpeg_bin)
     if ffprobe:
         proc = subprocess.run(
@@ -84,7 +84,6 @@ def get_audio_duration(audio_path: Path, ffmpeg_bin: str) -> float:
 
 
 def _launch_chromium(pw: Any) -> Any:
-    """Use installed Chrome/Edge locally, or bundled Chromium on Linux/GitHub Actions."""
     for channel in ("chrome", "msedge", None):
         try:
             kwargs: dict[str, Any] = {
@@ -104,6 +103,34 @@ def _launch_chromium(pw: Any) -> Any:
     raise RuntimeError(
         "No Chromium browser available for Playwright. Run `python -m playwright install chromium`."
     )
+
+
+def _sample_canvas_brightness(page: Any) -> float:
+    """Return average pixel brightness (0.0-255.0) sampled across the canvas."""
+    try:
+        return float(
+            page.evaluate(
+                """() => {
+                  const c = document.getElementById('reelCanvas') || document.getElementById('c') || document.querySelector('canvas');
+                  if (!c || c.width === 0 || c.height === 0) return -1;
+                  const ctx = c.getContext('2d');
+                  if (!ctx) return -1;
+                  const stepX = Math.max(1, Math.floor(c.width / 24));
+                  const stepY = Math.max(1, Math.floor(c.height / 24));
+                  let sum = 0, count = 0;
+                  for (let y = 0; y < c.height; y += stepY) {
+                    for (let x = 0; x < c.width; x += stepX) {
+                      const d = ctx.getImageData(x, y, 1, 1).data;
+                      sum += (d[0] + d[1] + d[2]) / 3;
+                      count++;
+                    }
+                  }
+                  return count ? sum / count : 0;
+                }"""
+            )
+        )
+    except Exception:
+        return -1.0
 
 
 def render_html_scene(
@@ -140,8 +167,11 @@ def render_html_scene(
         duration_sec = min(duration_sec, float(max_duration))
     duration_sec = max(1.0, duration_sec)
     total_frames = max(1, int(round(duration_sec * fps)))
+    debug_frame_t = min(2.0, duration_sec * 0.5)
+    debug_frame_idx = min(total_frames - 1, max(0, int(round(debug_frame_t * fps))))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    debug_png_path = output_path.parent / "debug_frame.png"
     ff_log_file = tempfile.NamedTemporaryFile(mode="w+", prefix="avs_ff_", suffix=".log", delete=False)
     ff_log_path = Path(ff_log_file.name)
 
@@ -190,32 +220,62 @@ def render_html_scene(
     ff_proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=ff_log_file, stdout=subprocess.DEVNULL)
     assert ff_proc.stdin is not None
 
+    console_errors: list[str] = []
+    page_errors: list[str] = []
     t_loop = time.perf_counter()
+
     try:
         with sync_playwright() as pw:
             browser = _launch_chromium(pw)
             page = browser.new_page(viewport={"width": width, "height": height})
-            page.goto(html_path.resolve().as_uri(), wait_until="load")
 
-            # Locate canvas and check whether the scene exposes window.renderFrame(t)
+            # Surface all browser JS errors immediately
+            page.on("pageerror", lambda err: (page_errors.append(str(err)), print(f"[AVS][PAGEERROR] {err}", flush=True)))
+            page.on(
+                "console",
+                lambda msg: (
+                    console_errors.append(msg.text),
+                    print(f"[AVS][CONSOLE {msg.type.upper()}] {msg.text}", flush=True),
+                )
+                if msg.type in ("error", "warning")
+                else None,
+            )
+
+            page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
+
             info = page.evaluate(
                 """() => {
-                  const c = document.getElementById('c') || document.querySelector('canvas');
+                  const c = document.getElementById('reelCanvas') || document.getElementById('c') || document.querySelector('canvas');
                   return {
                     hasCanvas: Boolean(c),
+                    canvasId: c ? c.id : '',
+                    canvasW: c ? c.width : 0,
+                    canvasH: c ? c.height : 0,
                     hasRenderFrame: typeof window.renderFrame === 'function',
+                    hasSeekTo: typeof window.seekTo === 'function',
                   };
                 }"""
             )
-            use_canvas = bool(info.get("hasCanvas"))
-            has_render_fn = bool(info.get("hasRenderFrame"))
+            print(f"[AVS][Render] Page info: {info}", flush=True)
+
+            if info.get("hasCanvas") and (info.get("canvasW", 0) <= 0 or info.get("canvasH", 0) <= 0):
+                raise RuntimeError(f"Canvas in {html_path.name} has invalid size: {info}")
+
+            hook_name = "renderFrame" if info.get("hasRenderFrame") else ("seekTo" if info.get("hasSeekTo") else None)
+            if not hook_name:
+                print(
+                    "[AVS][Render][WARNING] Scene does not expose window.renderFrame(t) or window.seekTo(t). "
+                    "Capturing live page screenshots instead.",
+                    flush=True,
+                )
 
             for frame_idx in range(total_frames):
                 t = frame_idx / fps
-                if has_render_fn and use_canvas:
+
+                if hook_name and info.get("hasCanvas"):
                     data_url = page.evaluate(
                         """(arg) => {
-                          const c = document.getElementById('c') || document.querySelector('canvas');
+                          const c = document.getElementById('reelCanvas') || document.getElementById('c') || document.querySelector('canvas');
                           const ctx = c ? c.getContext('2d') : null;
                           if (ctx) {
                             ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -228,16 +288,31 @@ def render_html_scene(
                             ctx.fillStyle = '#050507';
                             ctx.fillRect(0, 0, c.width, c.height);
                           }
-                          window.renderFrame(arg.t);
+                          window[arg.hook](arg.t);
                           return c.toDataURL('image/jpeg', arg.q);
                         }""",
-                        {"t": t, "q": jpeg_quality},
+                        {"hook": hook_name, "t": t, "q": jpeg_quality},
                     )
                     frame_bytes = base64.b64decode(data_url.split(",", 1)[1])
                 else:
-                    if has_render_fn:
-                        page.evaluate("(t) => window.renderFrame(t)", t)
+                    if hook_name:
+                        page.evaluate("(arg) => window[arg.hook](arg.t)", {"hook": hook_name, "t": t})
                     frame_bytes = page.screenshot(type="jpeg", quality=int(jpeg_quality * 100))
+
+                # Save debug snapshot & check brightness at t=2s
+                if frame_idx == debug_frame_idx:
+                    brightness = _sample_canvas_brightness(page)
+                    page.screenshot(path=str(debug_png_path), type="png")
+                    print(
+                        f"[AVS][Debug] Saved {debug_png_path.name} at t={t:.2f}s | mean brightness={brightness:.2f}/255",
+                        flush=True,
+                    )
+                    if 0 <= brightness < 1.0:
+                        print(
+                            f"[AVS][Debug][WARNING] Frame at t={t:.2f}s looks nearly/completely BLACK "
+                            f"(brightness={brightness:.2f}). Check page errors above!",
+                            flush=True,
+                        )
 
                 try:
                     ff_proc.stdin.write(frame_bytes)
@@ -267,6 +342,8 @@ def render_html_scene(
     except OSError:
         pass
 
+    if page_errors:
+        print(f"[AVS][Render] Total page errors encountered: {len(page_errors)}", flush=True)
     if rc != 0:
         raise RuntimeError(f"FFmpeg encode failed (exit {rc}):\n{err_tail}")
 
@@ -283,7 +360,6 @@ def render_reel_video(
     width: int = DEFAULT_WIDTH,
     height: int = DEFAULT_HEIGHT,
 ) -> Path | None:
-    """Backward-compatible wrapper resolving `scenes/<name>.html` from a script dict."""
     audio_path_str = str(script.get("matched_audio", {}).get("file_path", "")).strip()
     if not audio_path_str:
         return None
