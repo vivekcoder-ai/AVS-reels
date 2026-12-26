@@ -1,0 +1,67 @@
+name: AVS Reel Batch Pipeline
+
+on:
+  schedule:
+    # Daily at 09:00 AM IST (03:30 UTC)
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      fps:
+        description: "Output FPS (24 or 30)"
+        required: false
+        default: "30"
+        type: string
+      reprocess:
+        description: "Reprocess already-rendered audio files (true/false)"
+        required: false
+        default: "false"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install system FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies & Playwright Chromium
+        run: |
+          pip install -r requirements.txt playwright numpy
+          python -m playwright install chromium --with-deps
+
+      - name: Run AVS Batch Pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ENABLE_EMAIL: ${{ secrets.ENABLE_EMAIL || 'true' }}
+          EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
+          EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
+          EMAIL_RECEIVER: ${{ secrets.EMAIL_RECEIVER }}
+        run: |
+          ARGS="--fps ${{ github.event.inputs.fps || '30' }}"
+          if [ "${{ github.event.inputs.reprocess }}" = "true" ]; then
+            ARGS="$ARGS --reprocess"
+          fi
+          python main.py $ARGS
+
+      - name: Upload rendered MP4 & preview metadata
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: avs-reel-${{ github.run_id }}
+          path: output/
+          retention-days: 14

@@ -1,0 +1,57 @@
+[
+  {
+    "id": "avs_qawwali_01",
+    "title": "Soulful Qawwali Harmonium Rise",
+    "filename": "qawwali_harmonium_rise.mp3",
+    "mood": ["devotional", "intense", "qawwali", "nostalgic"],
+    "tempo": "medium",
+    "language": "Urdu",
+    "duration": 30,
+    "bpm": 88,
+    "notes": "Slow harmonium intro opening into gentle dholak/clap groove. Ideal for Sufi couplets."
+  },
+  {
+    "id": "avs_shayari_02",
+    "title": "Midnight Rain Lo-Fi Flute",
+    "filename": "midnight_rain_flute.mp3",
+    "mood": ["melancholic", "heartbreak", "late-night", "soft", "reflective"],
+    "tempo": "slow",
+    "language": "Hindi/Urdu",
+    "duration": 26,
+    "bpm": 68,
+    "notes": "Warm ambient rain bed with bansuri melody. Best for separation, longing, or tanhai shayari."
+  },
+  {
+    "id": "avs_shayari_03",
+    "title": "Golden Hour Acoustic Ghazal",
+    "filename": "golden_hour_ghazal.mp3",
+    "mood": ["romantic", "warm", "hopeful", "poetic", "calm"],
+    "tempo": "slow",
+    "language": "Hindustani",
+    "duration": 24,
+    "bpm": 74,
+    "notes": "Minimal acoustic guitar and soft tabla undertone for gentle love or admiration reels."
+  },
+  {
+    "id": "avs_qawwali_04",
+    "title": "Deep Bass Ishq Qawwali Drop",
+    "filename": "ishq_qawwali_drop.mp3",
+    "mood": ["passionate", "bold", "qawwali", "energetic", "attitude"],
+    "tempo": "fast",
+    "language": "Urdu",
+    "duration": 22,
+    "bpm": 112,
+    "notes": "Punchy tabla clap rhythm with dramatic pause around 0:04 for the hook reveal."
+  },
+  {
+    "id": "avs_shayari_05",
+    "title": "Minimal Piano Khamoshi",
+    "filename": "minimal_piano_khamoshi.mp3",
+    "mood": ["philosophical", "silent", "healing", "self-respect", "calm"],
+    "tempo": "slow",
+    "language": "Hindi",
+    "duration": 28,
+    "bpm": 64,
+    "notes": "Sparse felt piano notes leaving room for deep voiceover and lingering pauses."
+  }
+]

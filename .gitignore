@@ -1,0 +1,20 @@
+# Keep output artifacts generated locally out of git
+output/*
+!output/.gitkeep
+
+# Secrets & local env
+.env
+config/.env
+config/youtube_client_secret.json
+config/youtube_token.json
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS files
+.DS_Store
+Thumbs.db

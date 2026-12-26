@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Shayari Animation — AVS</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Playfair+Display:wght@400&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas#reelCanvas {
+      height: 100vh;
+      max-width: 100vw;
+      aspect-ratio: 9 / 16;
+      object-fit: contain;
+      display: block;
+      background-color: #000000;
+    }
+
+    .font-preload {
+      position: fixed;
+      top: -9999px;
+      left: -9999px;
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="font-preload" aria-hidden="true">
+    <span style="font-family: 'Cormorant Garamond', serif; font-weight: 400; font-style: italic;">Me to my heart...</span>
+    <span style="font-family: 'Cormorant Garamond', serif; font-weight: 500;">Woh tere naseeb ki baarishein</span>
+    <span style="font-family: 'Playfair Display', serif; font-weight: 400;">Shayari</span>
+    <span style="font-family: 'Cinzel', serif; font-weight: 500;">AVS</span>
+  </div>
+
+  <canvas id="reelCanvas" width="1080" height="1920"></canvas>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const WIDTH = 1080;
+      const HEIGHT = 1920;
+      const DURATION = 20.0;
+
+      const SCENES = [
+        {
+          start: 0.0,
+          end: 3.0,
+          italic: true,
+          fontSize: 58,
+          letterSpacing: 3.0,
+          yPos: 960,
+          goldGlow: true,
+          lines: [[{ text: 'Me to my heart...', highlight: false }]]
+        },
+        {
+          start: 3.0,
+          end: 6.0,
+          italic: false,
+          fontSize: 54,
+          letterSpacing: 1.5,
+          yPos: 1410,
+          goldGlow: false,
+          lines: [
+            [{ text: 'Kahan aake rukne the ', highlight: false }, { text: 'raaste', highlight: true }, { text: ',', highlight: false }],
+            [{ text: 'kahan mod tha use ', highlight: false }, { text: 'bhool ja', highlight: true }]
+          ]
+        },
+        {
+          start: 6.0,
+          end: 10.0,
+          italic: false,
+          fontSize: 54,
+          letterSpacing: 1.5,
+          yPos: 1410,
+          goldGlow: false,
+          lines: [
+            [{ text: 'Woh jo mil gaya use ', highlight: false }, { text: 'yaad rakh', highlight: true }, { text: ',', highlight: false }],
+            [{ text: 'jo nahi mila use ', highlight: false }, { text: 'bhool ja', highlight: true }]
+          ]
+        },
+        {
+          start: 10.0,
+          end: 15.0,
+          italic: false,
+          fontSize: 54,
+          letterSpacing: 1.5,
+          yPos: 1410,
+          goldGlow: false,
+          lines: [
+            [{ text: 'Woh tere naseeb ki ', highlight: false }, { text: 'baarishein', highlight: true }],
+            [{ text: 'kisi ', highlight: false }, { text: 'aur chhat', highlight: true }, { text: ' pe baras gayi', highlight: false }]
+          ]
+        },
+        {
+          start: 15.0,
+          end: 18.0,
+          italic: false,
+          fontSize: 54,
+          letterSpacing: 1.7,
+          yPos: 1410,
+          goldGlow: false,
+          lines: [
+            [{ text: 'Dil-e-bekhabar', highlight: true }, { text: ' meri baat sun,', highlight: false }],
+            [{ text: 'use ', highlight: false }, { text: 'bhool ja', highlight: true }]
+          ]
+        },
+        {
+          start: 18.0,
+          end: 20.0,
+          italic: true,
+          fontSize: 44,
+          letterSpacing: 4.5,
+          yPos: 960,
+          goldGlow: false,
+          lines: [[{ text: 'use bhool ja...', highlight: false }]]
+        }
+      ];
+
+      function createPRNG(seed) {
+        let s = seed >>> 0;
+        return () => {
+          s = (s + 0x6D2B79F5) | 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (edge0, edge1, x) => {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+      const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+
+      const canvas = document.getElementById('reelCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      function createGlowSprite(size, inner, mid, outer) {
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const g = c.getContext('2d');
+        const h = size / 2;
+        const grad = g.createRadialGradient(h, h, 0, h, h, h);
+        grad.addColorStop(0.0, inner);
+        grad.addColorStop(0.25, mid);
+        grad.addColorStop(0.6, outer);
+        grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, size, size);
+        return c;
+      }
+
+      const SPRITES = {
+        goldFirefly: createGlowSprite(84, 'rgba(255,252,238,1)', 'rgba(245,199,122,0.78)', 'rgba(245,199,122,0.14)'),
+        amberEmber: createGlowSprite(64, 'rgba(255,235,190,1)', 'rgba(240,150,60,0.75)', 'rgba(200,90,25,0.12)'),
+        bokehSilver: createGlowSprite(140, 'rgba(215,232,255,0.34)', 'rgba(168,208,255,0.14)', 'rgba(168,208,255,0.02)'),
+        bokehGold: createGlowSprite(140, 'rgba(245,199,122,0.28)', 'rgba(245,199,122,0.12)', 'rgba(245,199,122,0.02)'),
+      };
+
+      const GRAIN_SIZE = 256;
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = GRAIN_SIZE;
+      grainCanvas.height = GRAIN_SIZE;
+      (() => {
+        const gCtx = grainCanvas.getContext('2d');
+        const img = gCtx.createImageData(GRAIN_SIZE, GRAIN_SIZE);
+        const r = createPRNG(77412);
+        for (let i = 0; i < img.data.length; i += 4) {
+          const v = Math.floor(r() * 255);
+          img.data[i] = v;
+          img.data[i + 1] = v;
+          img.data[i + 2] = v;
+          img.data[i + 3] = 20;
+        }
+        gCtx.putImageData(img, 0, 0);
+      })();
+      const grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+
+      const rand = createPRNG(20261124);
+
+      const ambientRain = Array.from({ length: 130 }, () => ({
+        x0: rand() * (WIDTH + 260) - 130,
+        y0: rand() * HEIGHT,
+        len: 34 + rand() * 68,
+        speed: 620 + rand() * 520,
+        width: 0.8 + rand() * 1.15,
+        alpha: 0.12 + rand() * 0.34,
+        phase: rand() * 10,
+      }));
+
+      const mistLayers = Array.from({ length: 14 }, () => ({
+        x0: rand() * WIDTH,
+        y: 520 + rand() * 820,
+        rx: 260 + rand() * 340,
+        ry: 65 + rand() * 115,
+        speed: 14 + rand() * 26,
+        dir: rand() > 0.5 ? 1 : -1,
+        alpha: 0.04 + rand() * 0.06,
+      }));
+
+      const lanternFireflies = Array.from({ length: 18 }, () => ({
+        angle0: rand() * Math.PI * 2,
+        radius: 36 + rand() * 155,
+        speed: (rand() - 0.5) * 0.9,
+        yOffset: (rand() - 0.5) * 180,
+        size: 16 + rand() * 22,
+        phase: rand() * Math.PI * 2,
+      }));
+
+      const dryLeaves = Array.from({ length: 26 }, () => ({
+        x0: 470 + rand() * 520,
+        y0: 660 + rand() * 580,
+        vx: 75 + rand() * 115,
+        vy: -38 - rand() * 72,
+        rot0: rand() * Math.PI * 2,
+        rotSpeed: (rand() - 0.5) * 2.8,
+        scale: 0.65 + rand() * 0.95,
+        swayAmp: 18 + rand() * 30,
+        swayFreq: 1.4 + rand() * 1.6,
+        phase: rand() * Math.PI * 2,
+      }));
+
+      const windEmbers = Array.from({ length: 42 }, () => ({
+        x0: 410 + rand() * 520,
+        y0: 640 + rand() * 560,
+        vx: 85 + rand() * 145,
+        vy: -55 - rand() * 95,
+        size: 10 + rand() * 18,
+        phase: rand() * Math.PI * 2,
+        twinkle: 2.5 + rand() * 4.5,
+      }));
+
+      const climaxRain = Array.from({ length: 190 }, () => ({
+        x0: 420 + rand() * 780,
+        y0: rand() * 1250,
+        len: 48 + rand() * 92,
+        speed: 960 + rand() * 640,
+        width: 1.0 + rand() * 1.45,
+        alpha: 0.16 + rand() * 0.48,
+        phase: rand() * 10,
+      }));
+
+      const rooftopSplashes = Array.from({ length: 30 }, () => ({
+        x: 505 + rand() * 520,
+        y: 842 + rand() * 18,
+        period: 0.65 + rand() * 0.95,
+        offset: rand() * 2.0,
+        maxR: 12 + rand() * 24,
+      }));
+
+      const slowBokehDrops = Array.from({ length: 36 }, () => ({
+        x0: 80 + rand() * (WIDTH - 160),
+        y0: 140 + rand() * 1120,
+        speed: 26 + rand() * 44,
+        size: 30 + rand() * 72,
+        isGold: rand() < 0.22,
+        phase: rand() * Math.PI * 2,
+        alpha: 0.14 + rand() * 0.28,
+      }));
+
+      const AVS_CENTER_X = WIDTH * 0.5;
+      const AVS_CENTER_Y = 1790;
+
+      const AVS_NODES_RAW = [
+        { x: -102, y: 26 }, { x: -91, y: 0 }, { x: -80, y: -26 }, { x: -69, y: 0 }, { x: -58, y: 26 }, { x: -80, y: 6 },
+        { x: -22, y: -26 }, { x: -11, y: 0 }, { x: 0, y: 26 }, { x: 11, y: 0 }, { x: 22, y: -26 },
+        { x: 98, y: -18 }, { x: 82, y: -27 }, { x: 63, y: -17 }, { x: 67, y: -2 }, { x: 82, y: 3 }, { x: 98, y: 12 }, { x: 92, y: 25 }, { x: 74, y: 27 }, { x: 58, y: 19 },
+      ];
+
+      const AVS_EDGES = [
+        [0, 1], [1, 2], [2, 3], [3, 4], [1, 5], [5, 3],
+        [6, 7], [7, 8], [8, 9], [9, 10],
+        [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19],
+      ];
+
+      const avsStarNodes = AVS_NODES_RAW.map((pt) => ({
+        bx: AVS_CENTER_X + pt.x,
+        by: AVS_CENTER_Y + pt.y,
+        phase: rand() * Math.PI * 2,
+        speed: 1.5 + rand() * 1.8,
+        driftAmp: 1.3 + rand() * 1.4,
+        size: 13 + rand() * 9,
+      }));
+
+      const avsAmbientFireflies = Array.from({ length: 14 }, () => ({
+        bx: AVS_CENTER_X + (rand() - 0.5) * 320,
+        by: AVS_CENTER_Y + (rand() - 0.5) * 96,
+        ampX: 10 + rand() * 20,
+        ampY: 6 + rand() * 14,
+        freqX: 0.45 + rand() * 0.55,
+        freqY: 0.5 + rand() * 0.6,
+        phase: rand() * Math.PI * 2,
+        size: 12 + rand() * 14,
+      }));
+
+      function drawMist(t, alpha, tintRGB, yMin = 400, yMax = 1450) {
+        if (alpha <= 0.005) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < mistLayers.length; i++) {
+          const m = mistLayers[i];
+          if (m.y < yMin || m.y > yMax) continue;
+          const mx = ((m.x0 + m.dir * m.speed * t) % (WIDTH + m.rx * 2) + (WIDTH + m.rx * 2)) % (WIDTH + m.rx * 2) - m.rx;
+          const grad = ctx.createRadialGradient(mx, m.y, 10, mx, m.y, m.rx);
+          grad.addColorStop(0, `rgba(${tintRGB}, ${(m.alpha * alpha).toFixed(4)})`);
+          grad.addColorStop(0.6, `rgba(${tintRGB}, ${(m.alpha * alpha * 0.38).toFixed(4)})`);
+          grad.addColorStop(1, `rgba(${tintRGB}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.save();
+          ctx.translate(mx, m.y);
+          ctx.scale(1, m.ry / m.rx);
+          ctx.beginPath();
+          ctx.arc(0, 0, m.rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      function drawRain(t, alpha, speedScale = 1.0, slant = -0.14, colorRGB = '200, 222, 250', countLimit = ambientRain.length) {
+        if (alpha <= 0.005) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const dy = Math.sqrt(1 - slant * slant);
+        for (let i = 0; i < countLimit; i++) {
+          const r = ambientRain[i];
+          const travel = t * r.speed * speedScale + r.phase * 190;
+          const y = ((r.y0 + travel * dy) % (HEIGHT + 160)) - 80;
+          const x = ((r.x0 + travel * slant) % (WIDTH + 240) + (WIDTH + 240)) % (WIDTH + 240) - 120;
+          const len = r.len * (0.45 + 0.55 * clamp(speedScale, 0.25, 1.2));
+          const x2 = x - slant * len;
+          const y2 = y - dy * len;
+          const a = r.alpha * alpha;
+          const grad = ctx.createLinearGradient(x2, y2, x, y);
+          grad.addColorStop(0, `rgba(${colorRGB}, 0)`);
+          grad.addColorStop(0.7, `rgba(${colorRGB}, ${(a * 0.55).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(245, 250, 255, ${a.toFixed(3)})`);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = r.width;
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function renderScene1(t, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const bg = ctx.createRadialGradient(WIDTH * 0.5, 860, 40, WIDTH * 0.5, 860, 760);
+        bg.addColorStop(0, 'rgba(20, 16, 12, 0.42)');
+        bg.addColorStop(0.55, 'rgba(6, 9, 18, 0.22)');
+        bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        const cx = WIDTH * 0.5;
+        const cy = 960;
+        const cycleLen = 1.22;
+        const beatOffsets = [0.0, 0.23];
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const cPhase = (t % cycleLen) / cycleLen;
+        const lub = Math.exp(-Math.pow((cPhase - 0.08) / 0.06, 2));
+        const dub = 0.7 * Math.exp(-Math.pow((cPhase - 0.28) / 0.07, 2));
+        const pulsePower = (lub + dub) * smoothstep(0.0, 0.4, t);
+        const coreGlow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 240 + pulsePower * 90);
+        coreGlow.addColorStop(0, `rgba(245, 199, 122, ${(0.12 + pulsePower * 0.16).toFixed(3)})`);
+        coreGlow.addColorStop(0.5, `rgba(180, 130, 70, ${(0.04 + pulsePower * 0.06).toFixed(3)})`);
+        coreGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = coreGlow;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        for (let b = 0; b < 3; b++) {
+          for (let k = 0; k < beatOffsets.length; k++) {
+            const age = t - (b * cycleLen + beatOffsets[k]);
+            if (age < 0 || age > 1.85) continue;
+            const prog = age / 1.85;
+            const radius = 35 + easeOutCubic(prog) * 520;
+            const ringAlpha = (1 - prog) * (1 - prog) * (k === 0 ? 0.38 : 0.24);
+            ctx.strokeStyle = `rgba(245, 199, 122, ${ringAlpha.toFixed(3)})`;
+            ctx.lineWidth = lerp(2.6, 0.6, prog);
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        const rainRamp = smoothstep(0.15, 2.7, t);
+        drawRain(t, alpha * (0.28 + 0.55 * rainRamp), 0.72, -0.1, '195, 215, 240', Math.floor(lerp(24, 90, rainRamp)));
+        ctx.restore();
+      }
+
+      function renderScene2(t, alpha, camX, camY) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(camX * 0.55, camY * 0.45);
+        const horizonY = 740;
+
+        const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 120);
+        sky.addColorStop(0, '#000000');
+        sky.addColorStop(0.65, '#050811');
+        sky.addColorStop(1, '#101624');
+        ctx.fillStyle = sky;
+        ctx.fillRect(-40, -40, WIDTH + 80, horizonY + 160);
+
+        ctx.fillStyle = '#04060b';
+        ctx.beginPath();
+        ctx.moveTo(-40, horizonY + 40);
+        for (let x = -40; x <= WIDTH + 60; x += 28) {
+          ctx.lineTo(x, horizonY - (24 + Math.sin(x * 0.022) * 18 + Math.cos(x * 0.055) * 14 + Math.sin(x * 0.11) * 8));
+        }
+        ctx.lineTo(WIDTH + 60, horizonY + 40);
+        ctx.closePath();
+        ctx.fill();
+
+        const ground = ctx.createLinearGradient(0, horizonY, 0, HEIGHT);
+        ground.addColorStop(0, '#090c14');
+        ground.addColorStop(0.45, '#040508');
+        ground.addColorStop(1, '#000000');
+        ctx.fillStyle = ground;
+        ctx.fillRect(-40, horizonY, WIDTH + 80, HEIGHT - horizonY + 60);
+
+        ctx.fillStyle = '#12151f';
+        ctx.beginPath();
+        ctx.moveTo(250, HEIGHT);
+        ctx.quadraticCurveTo(380, 1180, 465, 980);
+        ctx.quadraticCurveTo(340, 855, 110, horizonY + 18);
+        ctx.lineTo(158, horizonY + 18);
+        ctx.quadraticCurveTo(420, 845, 555, 955);
+        ctx.quadraticCurveTo(645, 840, 920, horizonY + 18);
+        ctx.lineTo(975, horizonY + 18);
+        ctx.quadraticCurveTo(715, 860, 625, 995);
+        ctx.quadraticCurveTo(725, 1190, 860, HEIGHT);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(245, 199, 122, 0.18)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(275, HEIGHT);
+        ctx.quadraticCurveTo(395, 1180, 472, 982);
+        ctx.quadraticCurveTo(348, 858, 128, horizonY + 20);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(168, 208, 255, 0.12)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(835, HEIGHT);
+        ctx.quadraticCurveTo(710, 1185, 620, 995);
+        ctx.quadraticCurveTo(705, 862, 952, horizonY + 20);
+        ctx.stroke();
+
+        const shimmerPulse = 0.85 + 0.15 * Math.sin(t * 2.4);
+        const wetRef = ctx.createRadialGradient(410, 1120, 15, 420, 1130, 240);
+        wetRef.addColorStop(0, `rgba(245, 199, 122, ${(0.24 * shimmerPulse).toFixed(3)})`);
+        wetRef.addColorStop(0.55, `rgba(245, 180, 95, ${(0.09 * shimmerPulse).toFixed(3)})`);
+        wetRef.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = wetRef;
+        ctx.save();
+        ctx.translate(415, 1125);
+        ctx.scale(1.15, 0.42);
+        ctx.beginPath();
+        ctx.arc(0, 0, 240, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+
+        const lampHeadX = 342;
+        const lampHeadY = 588;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const coneGrad = ctx.createLinearGradient(lampHeadX, lampHeadY, lampHeadX + 55, 1260);
+        coneGrad.addColorStop(0, `rgba(255, 225, 155, ${(0.44 * shimmerPulse).toFixed(3)})`);
+        coneGrad.addColorStop(0.35, `rgba(245, 199, 122, ${(0.20 * shimmerPulse).toFixed(3)})`);
+        coneGrad.addColorStop(0.75, `rgba(245, 185, 100, ${(0.06 * shimmerPulse).toFixed(3)})`);
+        coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(lampHeadX - 18, lampHeadY + 12);
+        ctx.lineTo(lampHeadX + 18, lampHeadY + 12);
+        ctx.lineTo(lampHeadX + 340, 1290);
+        ctx.lineTo(lampHeadX - 240, 1290);
+        ctx.closePath();
+        ctx.fill();
+
+        const halo = ctx.createRadialGradient(lampHeadX, lampHeadY, 6, lampHeadX, lampHeadY, 210);
+        halo.addColorStop(0, 'rgba(255, 245, 215, 0.92)');
+        halo.addColorStop(0.22, 'rgba(245, 199, 122, 0.45)');
+        halo.addColorStop(0.6, 'rgba(245, 180, 90, 0.10)');
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(lampHeadX, lampHeadY, 210, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = '#07080d';
+        ctx.fillStyle = '#07080d';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(246, 1215);
+        ctx.lineTo(258, 560);
+        ctx.lineTo(268, 560);
+        ctx.lineTo(276, 1215);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(236, 1185, 50, 34, 4);
+        ctx.fill();
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(263, 565);
+        ctx.bezierCurveTo(263, 495, 342, 495, lampHeadX, 558);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(lampHeadX - 24, 574);
+        ctx.lineTo(lampHeadX, 554);
+        ctx.lineTo(lampHeadX + 24, 574);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FFF3D1';
+        ctx.beginPath();
+        ctx.moveTo(lampHeadX - 14, 575);
+        ctx.lineTo(lampHeadX + 14, 575);
+        ctx.lineTo(lampHeadX + 9, 602);
+        ctx.lineTo(lampHeadX - 9, 602);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        drawMist(t, alpha * 0.95, '160, 175, 200', 600, 1250);
+        drawRain(t, alpha * 0.65, 0.95, -0.15, '220, 215, 205', 105);
+        ctx.restore();
+      }
+
+      function renderScene3(t, alpha, camX, camY) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(camX * 0.45, camY * 0.45);
+        const localT = Math.max(0, t - 6.0);
+        const lanternX = 305;
+        const lanternY = 855;
+        const flicker = 0.92 + 0.08 * Math.sin(t * 7.3) + 0.04 * Math.cos(t * 13.1);
+
+        const splitBg = ctx.createRadialGradient(lanternX, lanternY, 20, lanternX, lanternY, 640);
+        splitBg.addColorStop(0, `rgba(245, 199, 122, ${(0.24 * flicker).toFixed(3)})`);
+        splitBg.addColorStop(0.4, `rgba(180, 115, 45, ${(0.09 * flicker).toFixed(3)})`);
+        splitBg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = splitBg;
+        ctx.fillRect(-40, -40, WIDTH + 80, HEIGHT + 80);
+
+        ctx.fillStyle = '#070709';
+        ctx.beginPath();
+        ctx.moveTo(-40, 965);
+        ctx.lineTo(445, 965);
+        ctx.lineTo(465, 995);
+        ctx.lineTo(435, 1290);
+        ctx.lineTo(-40, 1290);
+        ctx.closePath();
+        ctx.fill();
+
+        const ledgeGlow = ctx.createLinearGradient(120, 965, 445, 965);
+        ledgeGlow.addColorStop(0, 'rgba(245, 199, 122, 0.04)');
+        ledgeGlow.addColorStop(0.5, `rgba(245, 199, 122, ${(0.35 * flicker).toFixed(3)})`);
+        ledgeGlow.addColorStop(1, 'rgba(245, 199, 122, 0.0)');
+        ctx.strokeStyle = ledgeGlow;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(100, 966);
+        ctx.lineTo(445, 966);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.fillStyle = '#0b0a0c';
+        ctx.strokeStyle = '#0b0a0c';
+        ctx.beginPath();
+        ctx.roundRect(lanternX - 42, lanternY + 76, 84, 34, 8);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(lanternX, lanternY - 56, 36, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(lanternX, lanternY - 102, 13, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const glassGrad = ctx.createRadialGradient(lanternX, lanternY + 12, 4, lanternX, lanternY + 12, 68);
+        glassGrad.addColorStop(0, 'rgba(255, 250, 232, 0.98)');
+        glassGrad.addColorStop(0.35, 'rgba(245, 199, 122, 0.85)');
+        glassGrad.addColorStop(0.8, 'rgba(210, 125, 42, 0.35)');
+        glassGrad.addColorStop(1, 'rgba(120, 55, 15, 0.12)');
+        ctx.fillStyle = glassGrad;
+        ctx.beginPath();
+        ctx.roundRect(lanternX - 34, lanternY - 56, 68, 134, 14);
+        ctx.fill();
+
+        ctx.fillStyle = '#FFFDF5';
+        ctx.beginPath();
+        ctx.moveTo(lanternX, lanternY - 18 - flicker * 6);
+        ctx.quadraticCurveTo(lanternX + 14, lanternY + 14, lanternX, lanternY + 26);
+        ctx.quadraticCurveTo(lanternX - 14, lanternY + 14, lanternX, lanternY - 18 - flicker * 6);
+        ctx.fill();
+
+        ctx.strokeStyle = '#0e0c0d';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(lanternX - 34, lanternY - 56);
+        ctx.lineTo(lanternX - 34, lanternY + 78);
+        ctx.moveTo(lanternX + 34, lanternY - 56);
+        ctx.lineTo(lanternX + 34, lanternY + 78);
+        ctx.moveTo(lanternX - 14, lanternY - 56);
+        ctx.lineTo(lanternX - 14, lanternY + 78);
+        ctx.moveTo(lanternX + 14, lanternY - 56);
+        ctx.lineTo(lanternX + 14, lanternY + 78);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const bigHalo = ctx.createRadialGradient(lanternX, lanternY + 5, 10, lanternX, lanternY + 5, 280 * flicker);
+        bigHalo.addColorStop(0, 'rgba(245, 199, 122, 0.35)');
+        bigHalo.addColorStop(0.45, 'rgba(245, 175, 85, 0.12)');
+        bigHalo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = bigHalo;
+        ctx.beginPath();
+        ctx.arc(lanternX, lanternY + 5, 280, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let i = 0; i < lanternFireflies.length; i++) {
+          const f = lanternFireflies[i];
+          const ang = f.angle0 + t * f.speed;
+          const fx = lanternX + Math.cos(ang) * f.radius;
+          const fy = lanternY + f.yOffset * 0.55 + Math.sin(ang * 1.4 + f.phase) * 44;
+          ctx.globalAlpha = alpha * (0.45 + 0.55 * Math.sin(t * 2.8 + f.phase)) * 0.85;
+          ctx.drawImage(SPRITES.goldFirefly, fx - f.size * 0.5, fy - f.size * 0.5, f.size, f.size);
+        }
+        ctx.restore();
+
+        drawMist(t, alpha * 0.65, '130, 145, 170', 480, 1220);
+
+        ctx.save();
+        for (let i = 0; i < dryLeaves.length; i++) {
+          const lf = dryLeaves[i];
+          const lx = lf.x0 + localT * lf.vx + Math.sin(t * lf.swayFreq + lf.phase) * lf.swayAmp;
+          const ly = lf.y0 + localT * lf.vy + Math.cos(t * lf.swayFreq * 0.8 + lf.phase) * (lf.swayAmp * 0.6);
+          const fadeOut = 1 - smoothstep(WIDTH - 160, WIDTH + 60, lx);
+          if (fadeOut <= 0.02 || ly < 120) continue;
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(lf.rot0 + t * lf.rotSpeed);
+          ctx.scale(lf.scale, lf.scale);
+          ctx.globalAlpha = alpha * fadeOut * 0.82;
+          ctx.fillStyle = '#121116';
+          ctx.strokeStyle = 'rgba(245, 199, 122, 0.22)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(-16, 0);
+          ctx.quadraticCurveTo(0, -11, 18, 0);
+          ctx.quadraticCurveTo(0, 11, -16, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < windEmbers.length; i++) {
+          const e = windEmbers[i];
+          const ex = e.x0 + localT * e.vx + Math.sin(t * 1.9 + e.phase) * 26;
+          const ey = e.y0 + localT * e.vy + Math.cos(t * 1.5 + e.phase) * 20;
+          const ea = alpha * (1 - smoothstep(WIDTH - 220, WIDTH + 40, ex)) * (0.45 + 0.55 * Math.sin(t * e.twinkle + e.phase)) * 0.88;
+          if (ea <= 0.015) continue;
+          ctx.globalAlpha = ea;
+          ctx.drawImage(SPRITES.amberEmber, ex - e.size * 0.5, ey - e.size * 0.5, e.size, e.size);
+        }
+        ctx.restore();
+
+        drawRain(t, alpha * 0.32, 0.85, -0.18, '180, 200, 225', 65);
+        ctx.restore();
+      }
+
+      function renderScene4(t, alpha, camX, camY) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(camX * 0.5, camY * 0.35);
+
+        const flash1 = Math.exp(-Math.pow((t - 11.35) / 0.08, 2)) + 0.55 * Math.exp(-Math.pow((t - 11.55) / 0.11, 2));
+        const flash2 = 0.85 * Math.exp(-Math.pow((t - 13.68) / 0.09, 2));
+        const lightning = clamp(flash1 + flash2, 0, 1);
+
+        const skyGrad = ctx.createRadialGradient(840, 290, 20, 820, 480, 960);
+        skyGrad.addColorStop(0, `rgba(168, 208, 255, ${(0.24 + lightning * 0.32).toFixed(3)})`);
+        skyGrad.addColorStop(0.38, `rgba(42, 66, 108, ${(0.22 + lightning * 0.24).toFixed(3)})`);
+        skyGrad.addColorStop(0.75, 'rgba(8, 12, 24, 0.85)');
+        skyGrad.addColorStop(1, 'rgba(0, 0, 0, 1)');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(-40, -40, WIDTH + 80, HEIGHT + 80);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const moonHalo = ctx.createRadialGradient(845, 265, 12, 845, 265, 260);
+        moonHalo.addColorStop(0, 'rgba(235, 246, 255, 0.72)');
+        moonHalo.addColorStop(0.2, 'rgba(168, 208, 255, 0.28)');
+        moonHalo.addColorStop(0.6, 'rgba(120, 165, 225, 0.06)');
+        moonHalo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = moonHalo;
+        ctx.beginPath();
+        ctx.arc(845, 265, 260, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (lightning > 0.18) {
+          ctx.strokeStyle = `rgba(225, 242, 255, ${(lightning * 0.75).toFixed(3)})`;
+          ctx.shadowColor = 'rgba(168, 208, 255, 0.9)';
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(760, 110);
+          ctx.lineTo(735, 215);
+          ctx.lineTo(768, 295);
+          ctx.lineTo(722, 415);
+          ctx.lineTo(745, 510);
+          ctx.stroke();
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(768, 295);
+          ctx.lineTo(818, 365);
+          ctx.lineTo(806, 430);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        const roofY = 846;
+        ctx.fillStyle = '#090e1a';
+        ctx.beginPath();
+        ctx.moveTo(495, 1340);
+        ctx.lineTo(495, roofY);
+        ctx.lineTo(1065, roofY);
+        ctx.lineTo(1065, 1340);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#070b15';
+        ctx.fillRect(835, roofY - 78, 125, 78);
+        ctx.fillRect(725, roofY - 46, 56, 46);
+        ctx.strokeStyle = '#121b2e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(915, roofY - 78);
+        ctx.lineTo(915, roofY - 135);
+        ctx.moveTo(896, roofY - 118);
+        ctx.lineTo(934, roofY - 118);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(168, 208, 255, ${(0.36 + lightning * 0.42).toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(495, roofY);
+        ctx.lineTo(1065, roofY);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const slant = -0.25;
+        const dy = Math.sqrt(1 - slant * slant);
+        for (let i = 0; i < climaxRain.length; i++) {
+          const r = climaxRain[i];
+          const travel = (t - 10.0) * r.speed + r.phase * 180;
+          const y = ((r.y0 + travel * dy) % 940) - 40;
+          const x = r.x0 + ((travel * slant) % 240);
+          const rightMask = smoothstep(450, 565, x);
+          if (rightMask <= 0.01 || y > roofY + 22) continue;
+          const x2 = x - slant * r.len;
+          const y2 = y - dy * r.len;
+          const a = r.alpha * rightMask * (0.85 + lightning * 0.45);
+          const grad = ctx.createLinearGradient(x2, y2, x, y);
+          grad.addColorStop(0, 'rgba(168, 208, 255, 0)');
+          grad.addColorStop(0.65, `rgba(168, 208, 255, ${(a * 0.55).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(240, 248, 255, ${a.toFixed(3)})`);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = r.width;
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+        }
+
+        const splashMist = ctx.createLinearGradient(490, roofY - 75, 490, roofY + 40);
+        splashMist.addColorStop(0, 'rgba(168, 208, 255, 0)');
+        splashMist.addColorStop(0.65, `rgba(168, 208, 255, ${(0.18 + lightning * 0.14).toFixed(3)})`);
+        splashMist.addColorStop(1, 'rgba(168, 208, 255, 0)');
+        ctx.fillStyle = splashMist;
+        ctx.fillRect(490, roofY - 75, 580, 115);
+
+        for (let i = 0; i < rooftopSplashes.length; i++) {
+          const sp = rooftopSplashes[i];
+          const cyc = ((t + sp.offset) % sp.period) / sp.period;
+          const rad = easeOutCubic(cyc) * sp.maxR;
+          ctx.strokeStyle = `rgba(215, 236, 255, ${((1 - cyc) * (1 - cyc) * 0.52).toFixed(3)})`;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.ellipse(sp.x, sp.y, rad, rad * 0.28, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.fillStyle = '#030305';
+        ctx.beginPath();
+        ctx.moveTo(-40, 1020);
+        ctx.lineTo(485, 1070);
+        ctx.lineTo(545, 1180);
+        ctx.lineTo(1120, 1245);
+        ctx.lineTo(1120, HEIGHT + 40);
+        ctx.lineTo(-40, HEIGHT + 40);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#09090d';
+        ctx.beginPath();
+        ctx.moveTo(-40, 1020);
+        ctx.lineTo(485, 1070);
+        ctx.lineTo(465, 1094);
+        ctx.lineTo(-40, 1044);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-40, 1020);
+        ctx.lineTo(485, 1070);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function renderScene5(t, alpha, camX, camY) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const extGrad = ctx.createRadialGradient(WIDTH * 0.52, 660, 40, WIDTH * 0.5, 720, 740);
+        extGrad.addColorStop(0, 'rgba(135, 175, 225, 0.22)');
+        extGrad.addColorStop(0.5, 'rgba(34, 52, 86, 0.16)');
+        extGrad.addColorStop(1, 'rgba(0, 0, 0, 1)');
+        ctx.fillStyle = extGrad;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        drawRain(t, alpha * 0.72, 0.16, -0.11, '195, 222, 255', 110);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < slowBokehDrops.length; i++) {
+          const b = slowBokehDrops[i];
+          const by = ((b.y0 + (t - 15.0) * b.speed) % 1160) + 80;
+          const bx = b.x0 + Math.sin(t * 0.7 + b.phase) * 14;
+          ctx.globalAlpha = alpha * b.alpha * (0.7 + 0.3 * Math.sin(t * 1.4 + b.phase));
+          ctx.drawImage(b.isGold ? SPRITES.bokehGold : SPRITES.bokehSilver, bx - b.size * 0.5, by - b.size * 0.5, b.size, b.size);
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(camX * 0.35, camY * 0.25);
+        ctx.fillStyle = '#040508';
+        ctx.fillRect(80, 1045, WIDTH - 160, 16);
+        for (let x = 140; x <= WIDTH - 140; x += 68) ctx.fillRect(x, 1045, 7, 295);
+
+        ctx.fillStyle = '#020204';
+        ctx.fillRect(-40, -40, 155, HEIGHT + 80);
+        ctx.fillRect(WIDTH - 115, -40, 155, HEIGHT + 80);
+        ctx.fillRect(-40, -40, WIDTH + 80, 185);
+        ctx.fillRect(-40, 1280, WIDTH + 80, HEIGHT - 1240);
+
+        ctx.fillStyle = 'rgba(6, 8, 14, 0.92)';
+        ctx.fillRect(WIDTH * 0.5 - 6, 140, 12, 1145);
+        ctx.fillRect(110, 520, WIDTH - 220, 9);
+
+        const px = 418;
+        const py = 740;
+        ctx.save();
+        ctx.fillStyle = '#030407';
+        ctx.shadowColor = 'rgba(168, 208, 255, 0.38)';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetX = 4;
+        ctx.shadowOffsetY = -2;
+        ctx.beginPath();
+        ctx.ellipse(px + 6, py, 34, 42, 0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(px - 10, py + 34);
+        ctx.lineTo(px + 20, py + 34);
+        ctx.bezierCurveTo(px + 65, py + 52, px + 88, py + 95, px + 82, py + 195);
+        ctx.lineTo(px + 68, py + 545);
+        ctx.lineTo(px - 74, py + 545);
+        ctx.lineTo(px - 86, py + 195);
+        ctx.bezierCurveTo(px - 92, py + 95, px - 58, py + 52, px - 10, py + 34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function renderScene6(t, alpha) {
+        const outroFade = 1 - smoothstep(18.15, 19.65, t);
+        if (outroFade <= 0.005) return;
+        ctx.save();
+        drawRain(t, alpha * outroFade * 0.42, 0.14, -0.1, '180, 205, 240', 48);
+        ctx.restore();
+      }
+
+      function drawCenteredSpacedCinzel(text, cx, cy, spacing) {
+        let total = 0;
+        for (let i = 0; i < text.length; i++) {
+          total += ctx.measureText(text[i]).width;
+          if (i < text.length - 1) total += spacing;
+        }
+        let cursor = cx - total * 0.5;
+        ctx.textAlign = 'left';
+        for (let i = 0; i < text.length; i++) {
+          ctx.fillText(text[i], cursor, cy);
+          cursor += ctx.measureText(text[i]).width + spacing;
+        }
+      }
+
+      function renderAVSConstellationWatermark(t) {
+        const wmAlpha = smoothstep(0.0, 1.1, t) * (1 - smoothstep(19.15, 19.98, t));
+        if (wmAlpha <= 0.005) return;
+        const outroGlowBoost = 1 + smoothstep(17.8, 18.8, t) * 0.25;
+
+        ctx.save();
+        ctx.save();
+        ctx.font = '500 72px "Cinzel", serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = `rgba(245, 199, 122, ${(0.16 * wmAlpha * outroGlowBoost).toFixed(3)})`;
+        ctx.shadowColor = `rgba(245, 199, 122, ${(0.55 * wmAlpha).toFixed(3)})`;
+        ctx.shadowBlur = 22;
+        drawCenteredSpacedCinzel('AVS', AVS_CENTER_X, AVS_CENTER_Y + 3, 24);
+        ctx.restore();
+
+        const pts = avsStarNodes.map((n) => ({
+          x: n.bx + Math.sin(t * n.speed + n.phase) * n.driftAmp,
+          y: n.by + Math.cos(t * n.speed * 0.9 + n.phase) * n.driftAmp,
+          size: n.size,
+          tw: 0.65 + 0.35 * Math.sin(t * (n.speed * 1.4) + n.phase),
+        }));
+
+        const amb = avsAmbientFireflies.map((a) => ({
+          x: a.bx + Math.sin(t * a.freqX + a.phase) * a.ampX,
+          y: a.by + Math.cos(t * a.freqY + a.phase) * a.ampY,
+          size: a.size,
+          tw: 0.45 + 0.55 * Math.sin(t * 2.4 + a.phase),
+        }));
+
+        ctx.save();
+        ctx.lineWidth = 1.15;
+        ctx.strokeStyle = `rgba(245, 199, 122, ${(0.34 * wmAlpha * outroGlowBoost).toFixed(3)})`;
+        ctx.beginPath();
+        for (let i = 0; i < AVS_EDGES.length; i++) {
+          const [aIdx, bIdx] = AVS_EDGES[i];
+          ctx.moveTo(pts[aIdx].x, pts[aIdx].y);
+          ctx.lineTo(pts[bIdx].x, pts[bIdx].y);
+        }
+        ctx.stroke();
+
+        const maxLinkDist = 66;
+        for (let i = 0; i < amb.length; i++) {
+          let links = 0;
+          for (let j = 0; j < pts.length; j++) {
+            const d = Math.hypot(amb[i].x - pts[j].x, amb[i].y - pts[j].y);
+            if (d < maxLinkDist) {
+              ctx.strokeStyle = `rgba(245, 199, 122, ${((1 - d / maxLinkDist) * 0.20 * wmAlpha).toFixed(3)})`;
+              ctx.lineWidth = 0.85;
+              ctx.beginPath();
+              ctx.moveTo(amb[i].x, amb[i].y);
+              ctx.lineTo(pts[j].x, pts[j].y);
+              ctx.stroke();
+              if (++links >= 2) break;
+            }
+          }
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          ctx.globalAlpha = clamp(wmAlpha * p.tw * 0.92 * outroGlowBoost, 0, 1);
+          ctx.drawImage(SPRITES.goldFirefly, p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+          ctx.fillStyle = '#FFF9EA';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 1.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        for (let i = 0; i < amb.length; i++) {
+          const f = amb[i];
+          ctx.globalAlpha = clamp(wmAlpha * f.tw * 0.65, 0, 1);
+          ctx.drawImage(SPRITES.goldFirefly, f.x - f.size * 0.5, f.y - f.size * 0.5, f.size, f.size);
+        }
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function measureSpacedText(text, spacing) {
+        let w = 0;
+        for (let i = 0; i < text.length; i++) {
+          w += ctx.measureText(text[i]).width;
+          if (i < text.length - 1) w += spacing;
+        }
+        return w;
+      }
+
+      function drawSpacedText(text, x, y, spacing) {
+        let cursor = x;
+        for (let i = 0; i < text.length; i++) {
+          ctx.fillText(text[i], cursor, y);
+          cursor += ctx.measureText(text[i]).width + spacing;
+        }
+        return cursor;
+      }
+
+      function renderLyrics(t) {
+        for (let sIdx = 0; sIdx < SCENES.length; sIdx++) {
+          const scene = SCENES[sIdx];
+          if (t < scene.start - 0.08 || t > scene.end + 0.08) continue;
+
+          const dur = scene.end - scene.start;
+          const localT = t - scene.start;
+          const fadeInDur = Math.min(0.65, dur * 0.34);
+          const fadeOutDur = Math.min(0.62, dur * 0.35);
+          const alpha = smoothstep(0, fadeInDur, localT) * (1 - smoothstep(dur - fadeOutDur, dur, localT));
+          if (alpha <= 0.005) continue;
+
+          const yOffset = (1 - easeOutCubic(clamp(localT / fadeInDur, 0, 1))) * 16 + smoothstep(dur - fadeOutDur, dur, localT) * -10;
+          const edgeSoftness = 1 - alpha;
+          const spacing = scene.letterSpacing + edgeSoftness * 1.4;
+
+          ctx.save();
+          ctx.textBaseline = 'middle';
+          ctx.textAlign = 'left';
+          ctx.font = `${scene.italic ? 'italic 400' : '500'} ${scene.fontSize}px "Cormorant Garamond", "Playfair Display", serif`;
+
+          const lineHeight = scene.fontSize * 1.46;
+          const startY = scene.yPos - ((scene.lines.length - 1) * lineHeight) * 0.5 + yOffset;
+
+          for (let l = 0; l < scene.lines.length; l++) {
+            const segments = scene.lines[l];
+            const lineY = startY + l * lineHeight;
+            let totalLineWidth = 0;
+            for (let k = 0; k < segments.length; k++) {
+              totalLineWidth += measureSpacedText(segments[k].text, spacing);
+              if (k < segments.length - 1) totalLineWidth += spacing;
+            }
+            let drawX = (WIDTH - totalLineWidth) * 0.5;
+            for (let k = 0; k < segments.length; k++) {
+              const seg = segments[k];
+              if (seg.highlight) {
+                ctx.fillStyle = `rgba(245, 199, 122, ${alpha.toFixed(3)})`;
+                ctx.shadowColor = `rgba(245, 199, 122, ${(0.62 * alpha).toFixed(3)})`;
+                ctx.shadowBlur = 18 + edgeSoftness * 16;
+              } else if (scene.goldGlow) {
+                ctx.fillStyle = `rgba(242, 239, 233, ${(alpha * 0.96).toFixed(3)})`;
+                ctx.shadowColor = `rgba(245, 199, 122, ${(0.55 * alpha).toFixed(3)})`;
+                ctx.shadowBlur = 22 + edgeSoftness * 14;
+              } else {
+                ctx.fillStyle = `rgba(242, 239, 233, ${(alpha * 0.96).toFixed(3)})`;
+                ctx.shadowColor = `rgba(0, 0, 0, ${(0.75 * alpha).toFixed(3)})`;
+                ctx.shadowBlur = 16 + edgeSoftness * 14;
+              }
+              ctx.shadowOffsetX = 0;
+              ctx.shadowOffsetY = 2;
+              drawX = drawSpacedText(seg.text, drawX, lineY, spacing);
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      function renderFrame(t) {
+        const time = clamp(t, 0, DURATION);
+        const camX = Math.sin(time * 0.32) * 14;
+        const camY = Math.cos(time * 0.24) * 8;
+
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        const xf = 0.65;
+        const w1 = 1 - smoothstep(3.0 - xf * 0.5, 3.0 + xf * 0.5, time);
+        const w2 = smoothstep(3.0 - xf * 0.5, 3.0 + xf * 0.5, time) * (1 - smoothstep(6.0 - xf * 0.5, 6.0 + xf * 0.5, time

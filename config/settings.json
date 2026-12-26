@@ -1,0 +1,63 @@
+{
+  "brand": {
+    "name": "AVS",
+    "watermark": "A V S",
+    "watermark_position": "bottom-center",
+    "niche": "Hindi/Urdu shayari and qawwali 9:16 vertical reels",
+    "languages": ["Hindi", "Urdu", "Hindustani"],
+    "default_language": "Hindustani"
+  },
+  "reel_specs": {
+    "resolution": "1080x1920",
+    "aspect_ratio": "9:16",
+    "target_duration_seconds": [10, 35],
+    "scripts_per_run": 3,
+    "max_line_chars": 38,
+    "max_hook_chars": 42,
+    "max_lines_per_script": 10,
+    "max_hashtags": 12
+  },
+  "gemini": {
+    "model": "gemini-3.5-flash-lite",
+    "temperature": 0.9
+  },
+  "groq": {
+    "whisper_model": "whisper-large-v3-turbo",
+    "chat_model": "llama-3.3-70b-versatile",
+    "endpoint": "https://api.groq.com/openai/v1/audio/transcriptions",
+    "chat_endpoint": "https://api.groq.com/openai/v1/chat/completions",
+    "language": "hi",
+    "prompt_hint": "Hindi Urdu shayari, ghazal, qawwali, classical sargam, Hindustani poetic lyrics."
+  },
+  "openrouter": {
+    "model": "qwen/qwen-2.5-coder-32b-instruct:free",
+    "fallback_models": [
+      "deepseek/deepseek-chat-v3-0324:free",
+      "meta-llama/llama-3.3-70b-instruct:free"
+    ],
+    "endpoint": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "scenes_dir": "scenes",
+  "audio_bank": {
+    "tracks_file": "audio_bank/tracks.json",
+    "processed_file": "audio_bank/processed_audio.json",
+    "supported_extensions": [".mp3", ".wav", ".m4a"],
+    "duration_tolerance_seconds": 12
+  },
+  "output": {
+    "directory": "output",
+    "save_json": true,
+    "save_markdown": true
+  },
+  "telegram": {
+    "parse_mode": "HTML",
+    "send_audio_preview_if_exists": false,
+    "disable_web_page_preview": true
+  },
+  "pipeline": {
+    "enable_email": true,
+    "enable_telegram": false,
+    "enable_phase2_render": false,
+    "enable_phase3_upload": false
+  }
+}
