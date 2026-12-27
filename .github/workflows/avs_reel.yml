@@ -2,8 +2,8 @@ name: AVS Reel Batch Pipeline
 
 on:
   schedule:
-    # Daily at 09:00 AM IST (03:30 UTC)
-    - cron: "30 3 * * *"
+    - cron: '20 0 * * *'   # ~5:50 AM IST -> posts around 6:00 AM IST
+    - cron: '20 12 * * *'  # ~5:50 PM IST -> posts around 6:00 PM IST
   workflow_dispatch:
     inputs:
       fps:
