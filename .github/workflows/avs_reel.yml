@@ -181,6 +181,21 @@ jobs:
               raise SystemExit(1)
           PY
 
+      - name: Commit processed_audio.json so same reel never posts twice
+        if: steps.find_video.outputs.found == 'true'
+        run: |
+          if [ -f audio_bank/processed_audio.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add audio_bank/processed_audio.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: mark reel processed (run #${{ github.run_number }}) [skip ci]"
+              git push origin HEAD:main
+            else
+              echo "processed_audio.json unchanged."
+            fi
+          fi
+
       - name: Upload rendered MP4 & preview metadata (backup artifact)
         uses: actions/upload-artifact@v4
         if: always()
