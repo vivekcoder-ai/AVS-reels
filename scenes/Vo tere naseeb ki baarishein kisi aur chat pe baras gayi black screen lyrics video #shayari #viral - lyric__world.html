@@ -2,1147 +2,1235 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Shayari Animation — AVS</title>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Playfair+Display:wght@400&display=swap"
-    rel="stylesheet"
-  />
-
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Woh Tere Naseeb Ki Baarishein — AVS Alfaaz</title>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
-      background-color: #000000;
+      background: #03050a;
       overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
     }
-
-    canvas#reelCanvas {
+    canvas#c {
+      width: auto;
       height: 100vh;
       max-width: 100vw;
       aspect-ratio: 9 / 16;
-      object-fit: contain;
       display: block;
-      background-color: #000000;
-    }
-
-    .font-preload {
-      position: fixed;
-      top: -9999px;
-      left: -9999px;
-      opacity: 0;
-      pointer-events: none;
+      background: #03050a;
     }
   </style>
 </head>
 <body>
-
-  <div class="font-preload" aria-hidden="true">
-    <span style="font-family: 'Cormorant Garamond', serif; font-weight: 400; font-style: italic;">Me to my heart...</span>
-    <span style="font-family: 'Cormorant Garamond', serif; font-weight: 500;">Woh tere naseeb ki baarishein</span>
-    <span style="font-family: 'Playfair Display', serif; font-weight: 400;">Shayari</span>
-    <span style="font-family: 'Cinzel', serif; font-weight: 500;">AVS</span>
-  </div>
-
-  <canvas id="reelCanvas" width="1080" height="1920"></canvas>
-
+  <canvas id="c" width="1080" height="1920"></canvas>
   <script>
     (() => {
       'use strict';
 
-      const WIDTH = 1080;
-      const HEIGHT = 1920;
-      const DURATION = 20.0;
+      // ============================================================
+      // AVS SCENE CONTRACT — Locked to Exact Audio Duration (21.786s)
+      // File: audio_bank/Vo tere naseeb ki baarishein kisi aur chat
+      //       pe baras gayi black screen lyrics video #shayari #viral
+      //       - lyric__world.mp3
+      // Zero external CDNs. 100% deterministic frame rendering.
+      // ============================================================
+      const W = 1080;
+      const H = 1920;
+      const DURATION = 21.786;
 
-      const SCENES = [
-        {
-          start: 0.0,
-          end: 3.0,
-          italic: true,
-          fontSize: 58,
-          letterSpacing: 3.0,
-          yPos: 960,
-          goldGlow: true,
-          lines: [[{ text: 'Me to my heart...', highlight: false }]]
-        },
-        {
-          start: 3.0,
-          end: 6.0,
-          italic: false,
-          fontSize: 54,
-          letterSpacing: 1.5,
-          yPos: 1410,
-          goldGlow: false,
-          lines: [
-            [{ text: 'Kahan aake rukne the ', highlight: false }, { text: 'raaste', highlight: true }, { text: ',', highlight: false }],
-            [{ text: 'kahan mod tha use ', highlight: false }, { text: 'bhool ja', highlight: true }]
-          ]
-        },
-        {
-          start: 6.0,
-          end: 10.0,
-          italic: false,
-          fontSize: 54,
-          letterSpacing: 1.5,
-          yPos: 1410,
-          goldGlow: false,
-          lines: [
-            [{ text: 'Woh jo mil gaya use ', highlight: false }, { text: 'yaad rakh', highlight: true }, { text: ',', highlight: false }],
-            [{ text: 'jo nahi mila use ', highlight: false }, { text: 'bhool ja', highlight: true }]
-          ]
-        },
-        {
-          start: 10.0,
-          end: 15.0,
-          italic: false,
-          fontSize: 54,
-          letterSpacing: 1.5,
-          yPos: 1410,
-          goldGlow: false,
-          lines: [
-            [{ text: 'Woh tere naseeb ki ', highlight: false }, { text: 'baarishein', highlight: true }],
-            [{ text: 'kisi ', highlight: false }, { text: 'aur chhat', highlight: true }, { text: ' pe baras gayi', highlight: false }]
-          ]
-        },
-        {
-          start: 15.0,
-          end: 18.0,
-          italic: false,
-          fontSize: 54,
-          letterSpacing: 1.7,
-          yPos: 1410,
-          goldGlow: false,
-          lines: [
-            [{ text: 'Dil-e-bekhabar', highlight: true }, { text: ' meri baat sun,', highlight: false }],
-            [{ text: 'use ', highlight: false }, { text: 'bhool ja', highlight: true }]
-          ]
-        },
-        {
-          start: 18.0,
-          end: 20.0,
-          italic: true,
-          fontSize: 44,
-          letterSpacing: 4.5,
-          yPos: 960,
-          goldGlow: false,
-          lines: [[{ text: 'use bhool ja...', highlight: false }]]
-        }
-      ];
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
 
-      function createPRNG(seed) {
-        let s = seed >>> 0;
-        return () => {
-          s = (s + 0x6D2B79F5) | 0;
-          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      const SERIF_FONT = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+
+      // Pre-seeded deterministic PRNG (Mulberry32)
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
           t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
           return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
       }
 
-      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-      const lerp = (a, b, t) => a + (b - a) * t;
-      const smoothstep = (edge0, edge1, x) => {
-        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-        return t * t * (3 - 2 * t);
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => {
+        const x = clamp(u, 0, 1);
+        return x * x * (3 - 2 * x);
       };
-      const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+      const easeOut = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const easeInOut = (u) => {
+        const x = clamp(u, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      const fadeEnvelope = (t, start, end, fin = 0.55, fout = 0.55) => {
+        if (t < start || t > end) return 0;
+        const a = smooth((t - start) / fin);
+        const b = smooth((end - t) / fout);
+        return Math.min(a, b);
+      };
 
-      const canvas = document.getElementById('reelCanvas');
-      const ctx = canvas.getContext('2d', { alpha: false });
+      // ============================================================
+      // Pre-generated Deterministic Assets (Rain, Bokeh, Fireflies,
+      // Stars, Glass Drops, Grain Tile, Distant Skyline)
+      // ============================================================
+      const rng = mulberry32(20261227);
 
-      function createGlowSprite(size, inner, mid, outer) {
-        const c = document.createElement('canvas');
-        c.width = size;
-        c.height = size;
-        const g = c.getContext('2d');
-        const h = size / 2;
-        const grad = g.createRadialGradient(h, h, 0, h, h, h);
-        grad.addColorStop(0.0, inner);
-        grad.addColorStop(0.25, mid);
-        grad.addColorStop(0.6, outer);
-        grad.addColorStop(1.0, 'rgba(0,0,0,0)');
-        g.fillStyle = grad;
-        g.fillRect(0, 0, size, size);
-        return c;
+      const RAIN_BACK = Array.from({ length: 140 }, () => ({
+        x: rng() * W,
+        y: rng() * H,
+        len: 42 + rng() * 68,
+        speed: 680 + rng() * 420,
+        alpha: 0.06 + rng() * 0.14,
+        w: 0.8 + rng() * 0.9,
+      }));
+
+      const RAIN_FRONT = Array.from({ length: 90 }, () => ({
+        x: rng() * W,
+        y: rng() * H,
+        len: 95 + rng() * 115,
+        speed: 1200 + rng() * 650,
+        alpha: 0.12 + rng() * 0.24,
+        w: 1.2 + rng() * 1.4,
+      }));
+
+      const FIREFLIES = Array.from({ length: 34 }, () => ({
+        ox: (rng() - 0.5) * 440,
+        oy: (rng() - 0.5) * 320,
+        r: 1.8 + rng() * 4.4,
+        phase: rng() * Math.PI * 2,
+        freq: 0.7 + rng() * 1.1,
+        driftX: 12 + rng() * 28,
+        driftY: 18 + rng() * 42,
+      }));
+
+      const GLASS_DROPS = Array.from({ length: 42 }, () => ({
+        x: rng() * W,
+        y: rng() * 1120,
+        r: 2.2 + rng() * 6.5,
+        speed: 14 + rng() * 38,
+        trail: 35 + rng() * 130,
+        alpha: 0.16 + rng() * 0.34,
+      }));
+
+      const STARS = Array.from({ length: 95 }, () => ({
+        x: rng() * W,
+        y: rng() * 880,
+        r: 0.6 + rng() * 1.6,
+        phase: rng() * Math.PI * 2,
+        speed: 1.1 + rng() * 2.2,
+      }));
+
+      const BOKEH = Array.from({ length: 22 }, () => ({
+        x: rng() * W,
+        y: 160 + rng() * 1300,
+        r: 18 + rng() * 58,
+        phase: rng() * Math.PI * 2,
+        warm: rng() > 0.45,
+        alpha: 0.025 + rng() * 0.06,
+      }));
+
+      const PUDDLE_RIPPLES = Array.from({ length: 14 }, (_, i) => ({
+        x: 180 + rng() * 720,
+        y: 1210 + rng() * 310,
+        period: 1.9 + rng() * 2.4,
+        offset: rng() * 3.0,
+        maxR: 38 + rng() * 90,
+      }));
+
+      // Distant skyline buildings for Act III (baarishein on another roof)
+      const BUILDINGS = (() => {
+        const list = [];
+        let bx = -20;
+        const brng = mulberry32(88421);
+        while (bx < W + 40) {
+          const bw = 62 + brng() * 120;
+          const bh = 160 + brng() * 340;
+          const windows = [];
+          const cols = Math.max(2, Math.floor((bw - 18) / 22));
+          const rows = Math.max(3, Math.floor((bh - 30) / 30));
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              if (brng() < 0.28) {
+                windows.push({
+                  rx: 12 + c * 22,
+                  ry: 18 + r * 30,
+                  warm: brng() < 0.8,
+                  flickerPhase: brng() * Math.PI * 2,
+                  litUntil: 15.0 + brng() * 7.0,
+                });
+              }
+            }
+          }
+          list.push({ x: bx, w: bw, h: bh, windows, isHeroRoof: bx > 430 && bx < 680 });
+          bx += bw + brng() * 8 - 4;
+        }
+        return list;
+      })();
+
+      // Offscreen subtle film grain tile (generated once, zero CDN)
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 256;
+      grainCanvas.height = 256;
+      const gctx = grainCanvas.getContext('2d');
+      const gImg = gctx.createImageData(256, 256);
+      const grng = mulberry32(9917);
+      for (let i = 0; i < gImg.data.length; i += 4) {
+        const v = Math.floor(grng() * 255);
+        gImg.data[i] = v;
+        gImg.data[i + 1] = v;
+        gImg.data[i + 2] = v;
+        gImg.data[i + 3] = 16;
+      }
+      gctx.putImageData(gImg, 0, 0);
+
+      // ============================================================
+      // Shared Cinematic Helpers
+      // ============================================================
+      function drawSkyGradient(topColor, midColor, botColor) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, topColor);
+        g.addColorStop(0.55, midColor);
+        g.addColorStop(1, botColor);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
       }
 
-      const SPRITES = {
-        goldFirefly: createGlowSprite(84, 'rgba(255,252,238,1)', 'rgba(245,199,122,0.78)', 'rgba(245,199,122,0.14)'),
-        amberEmber: createGlowSprite(64, 'rgba(255,235,190,1)', 'rgba(240,150,60,0.75)', 'rgba(200,90,25,0.12)'),
-        bokehSilver: createGlowSprite(140, 'rgba(215,232,255,0.34)', 'rgba(168,208,255,0.14)', 'rgba(168,208,255,0.02)'),
-        bokehGold: createGlowSprite(140, 'rgba(245,199,122,0.28)', 'rgba(245,199,122,0.12)', 'rgba(245,199,122,0.02)'),
-      };
-
-      const GRAIN_SIZE = 256;
-      const grainCanvas = document.createElement('canvas');
-      grainCanvas.width = GRAIN_SIZE;
-      grainCanvas.height = GRAIN_SIZE;
-      (() => {
-        const gCtx = grainCanvas.getContext('2d');
-        const img = gCtx.createImageData(GRAIN_SIZE, GRAIN_SIZE);
-        const r = createPRNG(77412);
-        for (let i = 0; i < img.data.length; i += 4) {
-          const v = Math.floor(r() * 255);
-          img.data[i] = v;
-          img.data[i + 1] = v;
-          img.data[i + 2] = v;
-          img.data[i + 3] = 20;
-        }
-        gCtx.putImageData(img, 0, 0);
-      })();
-      const grainPattern = ctx.createPattern(grainCanvas, 'repeat');
-
-      const rand = createPRNG(20261124);
-
-      const ambientRain = Array.from({ length: 130 }, () => ({
-        x0: rand() * (WIDTH + 260) - 130,
-        y0: rand() * HEIGHT,
-        len: 34 + rand() * 68,
-        speed: 620 + rand() * 520,
-        width: 0.8 + rand() * 1.15,
-        alpha: 0.12 + rand() * 0.34,
-        phase: rand() * 10,
-      }));
-
-      const mistLayers = Array.from({ length: 14 }, () => ({
-        x0: rand() * WIDTH,
-        y: 520 + rand() * 820,
-        rx: 260 + rand() * 340,
-        ry: 65 + rand() * 115,
-        speed: 14 + rand() * 26,
-        dir: rand() > 0.5 ? 1 : -1,
-        alpha: 0.04 + rand() * 0.06,
-      }));
-
-      const lanternFireflies = Array.from({ length: 18 }, () => ({
-        angle0: rand() * Math.PI * 2,
-        radius: 36 + rand() * 155,
-        speed: (rand() - 0.5) * 0.9,
-        yOffset: (rand() - 0.5) * 180,
-        size: 16 + rand() * 22,
-        phase: rand() * Math.PI * 2,
-      }));
-
-      const dryLeaves = Array.from({ length: 26 }, () => ({
-        x0: 470 + rand() * 520,
-        y0: 660 + rand() * 580,
-        vx: 75 + rand() * 115,
-        vy: -38 - rand() * 72,
-        rot0: rand() * Math.PI * 2,
-        rotSpeed: (rand() - 0.5) * 2.8,
-        scale: 0.65 + rand() * 0.95,
-        swayAmp: 18 + rand() * 30,
-        swayFreq: 1.4 + rand() * 1.6,
-        phase: rand() * Math.PI * 2,
-      }));
-
-      const windEmbers = Array.from({ length: 42 }, () => ({
-        x0: 410 + rand() * 520,
-        y0: 640 + rand() * 560,
-        vx: 85 + rand() * 145,
-        vy: -55 - rand() * 95,
-        size: 10 + rand() * 18,
-        phase: rand() * Math.PI * 2,
-        twinkle: 2.5 + rand() * 4.5,
-      }));
-
-      const climaxRain = Array.from({ length: 190 }, () => ({
-        x0: 420 + rand() * 780,
-        y0: rand() * 1250,
-        len: 48 + rand() * 92,
-        speed: 960 + rand() * 640,
-        width: 1.0 + rand() * 1.45,
-        alpha: 0.16 + rand() * 0.48,
-        phase: rand() * 10,
-      }));
-
-      const rooftopSplashes = Array.from({ length: 30 }, () => ({
-        x: 505 + rand() * 520,
-        y: 842 + rand() * 18,
-        period: 0.65 + rand() * 0.95,
-        offset: rand() * 2.0,
-        maxR: 12 + rand() * 24,
-      }));
-
-      const slowBokehDrops = Array.from({ length: 36 }, () => ({
-        x0: 80 + rand() * (WIDTH - 160),
-        y0: 140 + rand() * 1120,
-        speed: 26 + rand() * 44,
-        size: 30 + rand() * 72,
-        isGold: rand() < 0.22,
-        phase: rand() * Math.PI * 2,
-        alpha: 0.14 + rand() * 0.28,
-      }));
-
-      const AVS_CENTER_X = WIDTH * 0.5;
-      const AVS_CENTER_Y = 1790;
-
-      const AVS_NODES_RAW = [
-        { x: -102, y: 26 }, { x: -91, y: 0 }, { x: -80, y: -26 }, { x: -69, y: 0 }, { x: -58, y: 26 }, { x: -80, y: 6 },
-        { x: -22, y: -26 }, { x: -11, y: 0 }, { x: 0, y: 26 }, { x: 11, y: 0 }, { x: 22, y: -26 },
-        { x: 98, y: -18 }, { x: 82, y: -27 }, { x: 63, y: -17 }, { x: 67, y: -2 }, { x: 82, y: 3 }, { x: 98, y: 12 }, { x: 92, y: 25 }, { x: 74, y: 27 }, { x: 58, y: 19 },
-      ];
-
-      const AVS_EDGES = [
-        [0, 1], [1, 2], [2, 3], [3, 4], [1, 5], [5, 3],
-        [6, 7], [7, 8], [8, 9], [9, 10],
-        [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19],
-      ];
-
-      const avsStarNodes = AVS_NODES_RAW.map((pt) => ({
-        bx: AVS_CENTER_X + pt.x,
-        by: AVS_CENTER_Y + pt.y,
-        phase: rand() * Math.PI * 2,
-        speed: 1.5 + rand() * 1.8,
-        driftAmp: 1.3 + rand() * 1.4,
-        size: 13 + rand() * 9,
-      }));
-
-      const avsAmbientFireflies = Array.from({ length: 14 }, () => ({
-        bx: AVS_CENTER_X + (rand() - 0.5) * 320,
-        by: AVS_CENTER_Y + (rand() - 0.5) * 96,
-        ampX: 10 + rand() * 20,
-        ampY: 6 + rand() * 14,
-        freqX: 0.45 + rand() * 0.55,
-        freqY: 0.5 + rand() * 0.6,
-        phase: rand() * Math.PI * 2,
-        size: 12 + rand() * 14,
-      }));
-
-      function drawMist(t, alpha, tintRGB, yMin = 400, yMax = 1450) {
+      function drawStars(t, alpha) {
         if (alpha <= 0.005) return;
         ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        for (let i = 0; i < mistLayers.length; i++) {
-          const m = mistLayers[i];
-          if (m.y < yMin || m.y > yMax) continue;
-          const mx = ((m.x0 + m.dir * m.speed * t) % (WIDTH + m.rx * 2) + (WIDTH + m.rx * 2)) % (WIDTH + m.rx * 2) - m.rx;
-          const grad = ctx.createRadialGradient(mx, m.y, 10, mx, m.y, m.rx);
-          grad.addColorStop(0, `rgba(${tintRGB}, ${(m.alpha * alpha).toFixed(4)})`);
-          grad.addColorStop(0.6, `rgba(${tintRGB}, ${(m.alpha * alpha * 0.38).toFixed(4)})`);
-          grad.addColorStop(1, `rgba(${tintRGB}, 0)`);
-          ctx.fillStyle = grad;
-          ctx.save();
-          ctx.translate(mx, m.y);
-          ctx.scale(1, m.ry / m.rx);
+        for (const s of STARS) {
+          const tw = 0.5 + 0.5 * Math.sin(t * s.speed + s.phase);
+          ctx.fillStyle = `rgba(218, 232, 255, ${alpha * (0.25 + 0.75 * tw)})`;
           ctx.beginPath();
-          ctx.arc(0, 0, m.rx, 0, Math.PI * 2);
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         }
         ctx.restore();
       }
 
-      function drawRain(t, alpha, speedScale = 1.0, slant = -0.14, colorRGB = '200, 222, 250', countLimit = ambientRain.length) {
+      function drawBokeh(t, alpha) {
         if (alpha <= 0.005) return;
         ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const dy = Math.sqrt(1 - slant * slant);
-        for (let i = 0; i < countLimit; i++) {
-          const r = ambientRain[i];
-          const travel = t * r.speed * speedScale + r.phase * 190;
-          const y = ((r.y0 + travel * dy) % (HEIGHT + 160)) - 80;
-          const x = ((r.x0 + travel * slant) % (WIDTH + 240) + (WIDTH + 240)) % (WIDTH + 240) - 120;
-          const len = r.len * (0.45 + 0.55 * clamp(speedScale, 0.25, 1.2));
-          const x2 = x - slant * len;
-          const y2 = y - dy * len;
-          const a = r.alpha * alpha;
-          const grad = ctx.createLinearGradient(x2, y2, x, y);
-          grad.addColorStop(0, `rgba(${colorRGB}, 0)`);
-          grad.addColorStop(0.7, `rgba(${colorRGB}, ${(a * 0.55).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(245, 250, 255, ${a.toFixed(3)})`);
-          ctx.strokeStyle = grad;
-          ctx.lineWidth = r.width;
+        for (const b of BOKEH) {
+          const pulse = 0.78 + 0.22 * Math.sin(t * 0.9 + b.phase);
+          const x = b.x + Math.sin(t * 0.25 + b.phase) * 14;
+          const y = b.y + Math.cos(t * 0.2 + b.phase) * 10;
+          const rg = ctx.createRadialGradient(x, y, 0, x, y, b.r);
+          if (b.warm) {
+            rg.addColorStop(0, `rgba(255, 198, 120, ${alpha * b.alpha * pulse * 2.2})`);
+            rg.addColorStop(0.65, `rgba(232, 148, 72, ${alpha * b.alpha * pulse * 0.7})`);
+            rg.addColorStop(1, 'rgba(232, 148, 72, 0)');
+          } else {
+            rg.addColorStop(0, `rgba(140, 185, 255, ${alpha * b.alpha * pulse * 2.0})`);
+            rg.addColorStop(0.65, `rgba(90, 130, 210, ${alpha * b.alpha * pulse * 0.6})`);
+            rg.addColorStop(1, 'rgba(90, 130, 210, 0)');
+          }
+          ctx.fillStyle = rg;
           ctx.beginPath();
-          ctx.moveTo(x2, y2);
-          ctx.lineTo(x, y);
+          ctx.arc(x, y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawRain(t, slantDeg, intensity, colorRGB) {
+        if (intensity <= 0.01) return;
+        const rad = (slantDeg * Math.PI) / 180;
+        const dx = Math.sin(rad);
+        const dy = Math.cos(rad);
+        ctx.save();
+        ctx.lineCap = 'round';
+
+        for (const r of RAIN_BACK) {
+          const y = ((r.y + t * r.speed * (0.65 + 0.35 * intensity)) % (H + 260)) - 130;
+          const x = ((r.x + (t * r.speed * dx * 0.5)) % (W + 240)) - 120;
+          ctx.strokeStyle = `rgba(${colorRGB}, ${r.alpha * intensity})`;
+          ctx.lineWidth = r.w;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + dx * r.len, y + dy * r.len);
+          ctx.stroke();
+        }
+
+        for (const r of RAIN_FRONT) {
+          const y = ((r.y + t * r.speed * (0.7 + 0.3 * intensity)) % (H + 340)) - 170;
+          const x = ((r.x + (t * r.speed * dx * 0.58)) % (W + 300)) - 150;
+          ctx.strokeStyle = `rgba(${colorRGB}, ${r.alpha * intensity})`;
+          ctx.lineWidth = r.w;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + dx * r.len, y + dy * r.len);
           ctx.stroke();
         }
         ctx.restore();
       }
 
-      function renderScene1(t, alpha) {
+      function drawMistBand(yCenter, height, t, alpha, colorRGB = '130, 160, 205') {
+        if (alpha <= 0.005) return;
+        const shift = Math.sin(t * 0.32) * 90;
+        const g = ctx.createLinearGradient(0, yCenter - height / 2, 0, yCenter + height / 2);
+        g.addColorStop(0, `rgba(${colorRGB}, 0)`);
+        g.addColorStop(0.5, `rgba(${colorRGB}, ${alpha})`);
+        g.addColorStop(1, `rgba(${colorRGB}, 0)`);
         ctx.save();
-        ctx.globalAlpha = alpha;
-        const bg = ctx.createRadialGradient(WIDTH * 0.5, 860, 40, WIDTH * 0.5, 860, 760);
-        bg.addColorStop(0, 'rgba(20, 16, 12, 0.42)');
-        bg.addColorStop(0.55, 'rgba(6, 9, 18, 0.22)');
-        bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.fillStyle = g;
+        ctx.fillRect(-100 + shift * 0.25, yCenter - height / 2, W + 200, height);
+        ctx.restore();
+      }
 
-        const cx = WIDTH * 0.5;
-        const cy = 960;
-        const cycleLen = 1.22;
-        const beatOffsets = [0.0, 0.23];
+      function drawVignetteAndGrain(t, vignetteStrength = 0.72) {
+        // Cinematic radial vignette
+        const vg = ctx.createRadialGradient(W / 2, H * 0.44, 240, W / 2, H * 0.5, 1180);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(0.65, `rgba(2,4,9,${vignetteStrength * 0.38})`);
+        vg.addColorStop(1, `rgba(0,0,0,${vignetteStrength})`);
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, W, H);
 
+        // Deterministic subtle shifting film grain
+        const ox = Math.floor((t * 30) % 256);
+        const oy = Math.floor((t * 17) % 256);
         ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const cPhase = (t % cycleLen) / cycleLen;
-        const lub = Math.exp(-Math.pow((cPhase - 0.08) / 0.06, 2));
-        const dub = 0.7 * Math.exp(-Math.pow((cPhase - 0.28) / 0.07, 2));
-        const pulsePower = (lub + dub) * smoothstep(0.0, 0.4, t);
-        const coreGlow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 240 + pulsePower * 90);
-        coreGlow.addColorStop(0, `rgba(245, 199, 122, ${(0.12 + pulsePower * 0.16).toFixed(3)})`);
-        coreGlow.addColorStop(0.5, `rgba(180, 130, 70, ${(0.04 + pulsePower * 0.06).toFixed(3)})`);
-        coreGlow.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = coreGlow;
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-        for (let b = 0; b < 3; b++) {
-          for (let k = 0; k < beatOffsets.length; k++) {
-            const age = t - (b * cycleLen + beatOffsets[k]);
-            if (age < 0 || age > 1.85) continue;
-            const prog = age / 1.85;
-            const radius = 35 + easeOutCubic(prog) * 520;
-            const ringAlpha = (1 - prog) * (1 - prog) * (k === 0 ? 0.38 : 0.24);
-            ctx.strokeStyle = `rgba(245, 199, 122, ${ringAlpha.toFixed(3)})`;
-            ctx.lineWidth = lerp(2.6, 0.6, prog);
-            ctx.beginPath();
-            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-            ctx.stroke();
+        ctx.globalAlpha = 0.32;
+        for (let x = -ox; x < W; x += 256) {
+          for (let y = -oy; y < H; y += 256) {
+            ctx.drawImage(grainCanvas, x, y);
           }
         }
         ctx.restore();
+      }
 
-        const rainRamp = smoothstep(0.15, 2.7, t);
-        drawRain(t, alpha * (0.28 + 0.55 * rainRamp), 0.72, -0.1, '195, 215, 240', Math.floor(lerp(24, 90, rainRamp)));
+      // Rich spaced text helper for crisp typography in headless Chromium
+      function drawSpacedLine(segments, centerX, y, fontSize, letterSpacing, italic, baseAlpha, glowStrength) {
+        ctx.save();
+        ctx.font = `${italic ? 'italic ' : ''}400 ${fontSize}px ${SERIF_FONT}`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        // Measure total width
+        let totalW = 0;
+        for (const seg of segments) {
+          for (let i = 0; i < seg.text.length; i++) {
+            totalW += ctx.measureText(seg.text[i]).width + letterSpacing;
+          }
+        }
+        totalW = Math.max(0, totalW - letterSpacing);
+
+        let curX = centerX - totalW / 2;
+        for (const seg of segments) {
+          const isGold = !!seg.gold;
+          const segAlpha = baseAlpha * (seg.alphaMul !== undefined ? seg.alphaMul : 1);
+          if (isGold) {
+            ctx.shadowColor = `rgba(244, 179, 98, ${0.72 * segAlpha * (glowStrength || 1)})`;
+            ctx.shadowBlur = 22;
+            ctx.fillStyle = `rgba(246, 194, 118, ${segAlpha})`;
+          } else {
+            ctx.shadowColor = `rgba(10, 14, 24, ${0.85 * segAlpha})`;
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = `rgba(239, 236, 228, ${segAlpha})`;
+          }
+
+          for (let i = 0; i < seg.text.length; i++) {
+            const ch = seg.text[i];
+            ctx.fillText(ch, curX, y);
+            curX += ctx.measureText(ch).width + letterSpacing;
+          }
+        }
         ctx.restore();
       }
 
-      function renderScene2(t, alpha, camX, camY) {
+      // ============================================================
+      // SCENE 0 (0.00s – 3.50s): Intro — Brass Pocket Watch & Rain
+      // Diegetic Watermark #1: Engraved "AVS" inside the watch lid
+      // ============================================================
+      function drawSceneIntro(t, alpha) {
+        if (alpha <= 0.005) return;
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.translate(camX * 0.55, camY * 0.45);
-        const horizonY = 740;
 
-        const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 120);
-        sky.addColorStop(0, '#000000');
-        sky.addColorStop(0.65, '#050811');
-        sky.addColorStop(1, '#101624');
-        ctx.fillStyle = sky;
-        ctx.fillRect(-40, -40, WIDTH + 80, horizonY + 160);
+        const zoom = 1 + 0.045 * easeInOut(t / 3.5);
+        ctx.translate(W / 2, H * 0.45);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-W / 2, -H * 0.45);
 
-        ctx.fillStyle = '#04060b';
-        ctx.beginPath();
-        ctx.moveTo(-40, horizonY + 40);
-        for (let x = -40; x <= WIDTH + 60; x += 28) {
-          ctx.lineTo(x, horizonY - (24 + Math.sin(x * 0.022) * 18 + Math.cos(x * 0.055) * 14 + Math.sin(x * 0.11) * 8));
-        }
-        ctx.lineTo(WIDTH + 60, horizonY + 40);
-        ctx.closePath();
-        ctx.fill();
+        drawSkyGradient('#04070f', '#0a1220', '#06070d');
+        drawStars(t, 0.35);
+        drawBokeh(t, 0.75);
+        drawRain(t, 6, 0.48, '175, 200, 235');
 
-        const ground = ctx.createLinearGradient(0, horizonY, 0, HEIGHT);
-        ground.addColorStop(0, '#090c14');
-        ground.addColorStop(0.45, '#040508');
-        ground.addColorStop(1, '#000000');
-        ctx.fillStyle = ground;
-        ctx.fillRect(-40, horizonY, WIDTH + 80, HEIGHT - horizonY + 60);
-
-        ctx.fillStyle = '#12151f';
-        ctx.beginPath();
-        ctx.moveTo(250, HEIGHT);
-        ctx.quadraticCurveTo(380, 1180, 465, 980);
-        ctx.quadraticCurveTo(340, 855, 110, horizonY + 18);
-        ctx.lineTo(158, horizonY + 18);
-        ctx.quadraticCurveTo(420, 845, 555, 955);
-        ctx.quadraticCurveTo(645, 840, 920, horizonY + 18);
-        ctx.lineTo(975, horizonY + 18);
-        ctx.quadraticCurveTo(715, 860, 625, 995);
-        ctx.quadraticCurveTo(725, 1190, 860, HEIGHT);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.save();
-        ctx.strokeStyle = 'rgba(245, 199, 122, 0.18)';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(275, HEIGHT);
-        ctx.quadraticCurveTo(395, 1180, 472, 982);
-        ctx.quadraticCurveTo(348, 858, 128, horizonY + 20);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(168, 208, 255, 0.12)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(835, HEIGHT);
-        ctx.quadraticCurveTo(710, 1185, 620, 995);
-        ctx.quadraticCurveTo(705, 862, 952, horizonY + 20);
-        ctx.stroke();
-
-        const shimmerPulse = 0.85 + 0.15 * Math.sin(t * 2.4);
-        const wetRef = ctx.createRadialGradient(410, 1120, 15, 420, 1130, 240);
-        wetRef.addColorStop(0, `rgba(245, 199, 122, ${(0.24 * shimmerPulse).toFixed(3)})`);
-        wetRef.addColorStop(0.55, `rgba(245, 180, 95, ${(0.09 * shimmerPulse).toFixed(3)})`);
-        wetRef.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = wetRef;
-        ctx.save();
-        ctx.translate(415, 1125);
-        ctx.scale(1.15, 0.42);
-        ctx.beginPath();
-        ctx.arc(0, 0, 240, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        ctx.restore();
-
-        const lampHeadX = 342;
-        const lampHeadY = 588;
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const coneGrad = ctx.createLinearGradient(lampHeadX, lampHeadY, lampHeadX + 55, 1260);
-        coneGrad.addColorStop(0, `rgba(255, 225, 155, ${(0.44 * shimmerPulse).toFixed(3)})`);
-        coneGrad.addColorStop(0.35, `rgba(245, 199, 122, ${(0.20 * shimmerPulse).toFixed(3)})`);
-        coneGrad.addColorStop(0.75, `rgba(245, 185, 100, ${(0.06 * shimmerPulse).toFixed(3)})`);
-        coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = coneGrad;
-        ctx.beginPath();
-        ctx.moveTo(lampHeadX - 18, lampHeadY + 12);
-        ctx.lineTo(lampHeadX + 18, lampHeadY + 12);
-        ctx.lineTo(lampHeadX + 340, 1290);
-        ctx.lineTo(lampHeadX - 240, 1290);
-        ctx.closePath();
-        ctx.fill();
-
-        const halo = ctx.createRadialGradient(lampHeadX, lampHeadY, 6, lampHeadX, lampHeadY, 210);
-        halo.addColorStop(0, 'rgba(255, 245, 215, 0.92)');
-        halo.addColorStop(0.22, 'rgba(245, 199, 122, 0.45)');
-        halo.addColorStop(0.6, 'rgba(245, 180, 90, 0.10)');
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        // Soft pulsing warm amber heart halo behind the pocket watch
+        const pulse = 0.5 + 0.5 * Math.sin(t * 2.15 - 0.6);
+        const halo = ctx.createRadialGradient(W / 2, 845, 20, W / 2, 845, 360 + pulse * 48);
+        halo.addColorStop(0, `rgba(244, 180, 102, ${0.24 + pulse * 0.08})`);
+        halo.addColorStop(0.45, `rgba(182, 114, 52, ${0.09 + pulse * 0.04})`);
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(lampHeadX, lampHeadY, 210, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        ctx.fillRect(0, 420, W, 860);
 
-        ctx.save();
-        ctx.strokeStyle = '#07080d';
-        ctx.fillStyle = '#07080d';
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(246, 1215);
-        ctx.lineTo(258, 560);
-        ctx.lineTo(268, 560);
-        ctx.lineTo(276, 1215);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.roundRect(236, 1185, 50, 34, 4);
-        ctx.fill();
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.moveTo(263, 565);
-        ctx.bezierCurveTo(263, 495, 342, 495, lampHeadX, 558);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(lampHeadX - 24, 574);
-        ctx.lineTo(lampHeadX, 554);
-        ctx.lineTo(lampHeadX + 24, 574);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#FFF3D1';
-        ctx.beginPath();
-        ctx.moveTo(lampHeadX - 14, 575);
-        ctx.lineTo(lampHeadX + 14, 575);
-        ctx.lineTo(lampHeadX + 9, 602);
-        ctx.lineTo(lampHeadX - 9, 602);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        // Antique wet wooden windowsill ledge
+        const ledgeY = 1090;
+        const ledgeG = ctx.createLinearGradient(0, ledgeY, 0, H);
+        ledgeG.addColorStop(0, '#141114');
+        ledgeG.addColorStop(0.08, '#0c0b0f');
+        ledgeG.addColorStop(1, '#040508');
+        ctx.fillStyle = ledgeG;
+        ctx.fillRect(0, ledgeY, W, H - ledgeY);
 
-        drawMist(t, alpha * 0.95, '160, 175, 200', 600, 1250);
-        drawRain(t, alpha * 0.65, 0.95, -0.15, '220, 215, 205', 105);
-        ctx.restore();
-      }
-
-      function renderScene3(t, alpha, camX, camY) {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(camX * 0.45, camY * 0.45);
-        const localT = Math.max(0, t - 6.0);
-        const lanternX = 305;
-        const lanternY = 855;
-        const flicker = 0.92 + 0.08 * Math.sin(t * 7.3) + 0.04 * Math.cos(t * 13.1);
-
-        const splitBg = ctx.createRadialGradient(lanternX, lanternY, 20, lanternX, lanternY, 640);
-        splitBg.addColorStop(0, `rgba(245, 199, 122, ${(0.24 * flicker).toFixed(3)})`);
-        splitBg.addColorStop(0.4, `rgba(180, 115, 45, ${(0.09 * flicker).toFixed(3)})`);
-        splitBg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = splitBg;
-        ctx.fillRect(-40, -40, WIDTH + 80, HEIGHT + 80);
-
-        ctx.fillStyle = '#070709';
-        ctx.beginPath();
-        ctx.moveTo(-40, 965);
-        ctx.lineTo(445, 965);
-        ctx.lineTo(465, 995);
-        ctx.lineTo(435, 1290);
-        ctx.lineTo(-40, 1290);
-        ctx.closePath();
-        ctx.fill();
-
-        const ledgeGlow = ctx.createLinearGradient(120, 965, 445, 965);
-        ledgeGlow.addColorStop(0, 'rgba(245, 199, 122, 0.04)');
-        ledgeGlow.addColorStop(0.5, `rgba(245, 199, 122, ${(0.35 * flicker).toFixed(3)})`);
-        ledgeGlow.addColorStop(1, 'rgba(245, 199, 122, 0.0)');
-        ctx.strokeStyle = ledgeGlow;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(100, 966);
-        ctx.lineTo(445, 966);
-        ctx.stroke();
-
-        ctx.save();
-        ctx.fillStyle = '#0b0a0c';
-        ctx.strokeStyle = '#0b0a0c';
-        ctx.beginPath();
-        ctx.roundRect(lanternX - 42, lanternY + 76, 84, 34, 8);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(lanternX, lanternY - 56, 36, Math.PI, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(lanternX, lanternY - 102, 13, 0, Math.PI * 2);
-        ctx.stroke();
-
-        const glassGrad = ctx.createRadialGradient(lanternX, lanternY + 12, 4, lanternX, lanternY + 12, 68);
-        glassGrad.addColorStop(0, 'rgba(255, 250, 232, 0.98)');
-        glassGrad.addColorStop(0.35, 'rgba(245, 199, 122, 0.85)');
-        glassGrad.addColorStop(0.8, 'rgba(210, 125, 42, 0.35)');
-        glassGrad.addColorStop(1, 'rgba(120, 55, 15, 0.12)');
-        ctx.fillStyle = glassGrad;
-        ctx.beginPath();
-        ctx.roundRect(lanternX - 34, lanternY - 56, 68, 134, 14);
-        ctx.fill();
-
-        ctx.fillStyle = '#FFFDF5';
-        ctx.beginPath();
-        ctx.moveTo(lanternX, lanternY - 18 - flicker * 6);
-        ctx.quadraticCurveTo(lanternX + 14, lanternY + 14, lanternX, lanternY + 26);
-        ctx.quadraticCurveTo(lanternX - 14, lanternY + 14, lanternX, lanternY - 18 - flicker * 6);
-        ctx.fill();
-
-        ctx.strokeStyle = '#0e0c0d';
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.moveTo(lanternX - 34, lanternY - 56);
-        ctx.lineTo(lanternX - 34, lanternY + 78);
-        ctx.moveTo(lanternX + 34, lanternY - 56);
-        ctx.lineTo(lanternX + 34, lanternY + 78);
-        ctx.moveTo(lanternX - 14, lanternY - 56);
-        ctx.lineTo(lanternX - 14, lanternY + 78);
-        ctx.moveTo(lanternX + 14, lanternY - 56);
-        ctx.lineTo(lanternX + 14, lanternY + 78);
-        ctx.stroke();
-        ctx.restore();
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const bigHalo = ctx.createRadialGradient(lanternX, lanternY + 5, 10, lanternX, lanternY + 5, 280 * flicker);
-        bigHalo.addColorStop(0, 'rgba(245, 199, 122, 0.35)');
-        bigHalo.addColorStop(0.45, 'rgba(245, 175, 85, 0.12)');
-        bigHalo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = bigHalo;
-        ctx.beginPath();
-        ctx.arc(lanternX, lanternY + 5, 280, 0, Math.PI * 2);
-        ctx.fill();
-
-        for (let i = 0; i < lanternFireflies.length; i++) {
-          const f = lanternFireflies[i];
-          const ang = f.angle0 + t * f.speed;
-          const fx = lanternX + Math.cos(ang) * f.radius;
-          const fy = lanternY + f.yOffset * 0.55 + Math.sin(ang * 1.4 + f.phase) * 44;
-          ctx.globalAlpha = alpha * (0.45 + 0.55 * Math.sin(t * 2.8 + f.phase)) * 0.85;
-          ctx.drawImage(SPRITES.goldFirefly, fx - f.size * 0.5, fy - f.size * 0.5, f.size, f.size);
-        }
-        ctx.restore();
-
-        drawMist(t, alpha * 0.65, '130, 145, 170', 480, 1220);
-
-        ctx.save();
-        for (let i = 0; i < dryLeaves.length; i++) {
-          const lf = dryLeaves[i];
-          const lx = lf.x0 + localT * lf.vx + Math.sin(t * lf.swayFreq + lf.phase) * lf.swayAmp;
-          const ly = lf.y0 + localT * lf.vy + Math.cos(t * lf.swayFreq * 0.8 + lf.phase) * (lf.swayAmp * 0.6);
-          const fadeOut = 1 - smoothstep(WIDTH - 160, WIDTH + 60, lx);
-          if (fadeOut <= 0.02 || ly < 120) continue;
-          ctx.save();
-          ctx.translate(lx, ly);
-          ctx.rotate(lf.rot0 + t * lf.rotSpeed);
-          ctx.scale(lf.scale, lf.scale);
-          ctx.globalAlpha = alpha * fadeOut * 0.82;
-          ctx.fillStyle = '#121116';
-          ctx.strokeStyle = 'rgba(245, 199, 122, 0.22)';
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.moveTo(-16, 0);
-          ctx.quadraticCurveTo(0, -11, 18, 0);
-          ctx.quadraticCurveTo(0, 11, -16, 0);
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-        ctx.restore();
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < windEmbers.length; i++) {
-          const e = windEmbers[i];
-          const ex = e.x0 + localT * e.vx + Math.sin(t * 1.9 + e.phase) * 26;
-          const ey = e.y0 + localT * e.vy + Math.cos(t * 1.5 + e.phase) * 20;
-          const ea = alpha * (1 - smoothstep(WIDTH - 220, WIDTH + 40, ex)) * (0.45 + 0.55 * Math.sin(t * e.twinkle + e.phase)) * 0.88;
-          if (ea <= 0.015) continue;
-          ctx.globalAlpha = ea;
-          ctx.drawImage(SPRITES.amberEmber, ex - e.size * 0.5, ey - e.size * 0.5, e.size, e.size);
-        }
-        ctx.restore();
-
-        drawRain(t, alpha * 0.32, 0.85, -0.18, '180, 200, 225', 65);
-        ctx.restore();
-      }
-
-      function renderScene4(t, alpha, camX, camY) {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(camX * 0.5, camY * 0.35);
-
-        const flash1 = Math.exp(-Math.pow((t - 11.35) / 0.08, 2)) + 0.55 * Math.exp(-Math.pow((t - 11.55) / 0.11, 2));
-        const flash2 = 0.85 * Math.exp(-Math.pow((t - 13.68) / 0.09, 2));
-        const lightning = clamp(flash1 + flash2, 0, 1);
-
-        const skyGrad = ctx.createRadialGradient(840, 290, 20, 820, 480, 960);
-        skyGrad.addColorStop(0, `rgba(168, 208, 255, ${(0.24 + lightning * 0.32).toFixed(3)})`);
-        skyGrad.addColorStop(0.38, `rgba(42, 66, 108, ${(0.22 + lightning * 0.24).toFixed(3)})`);
-        skyGrad.addColorStop(0.75, 'rgba(8, 12, 24, 0.85)');
-        skyGrad.addColorStop(1, 'rgba(0, 0, 0, 1)');
-        ctx.fillStyle = skyGrad;
-        ctx.fillRect(-40, -40, WIDTH + 80, HEIGHT + 80);
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const moonHalo = ctx.createRadialGradient(845, 265, 12, 845, 265, 260);
-        moonHalo.addColorStop(0, 'rgba(235, 246, 255, 0.72)');
-        moonHalo.addColorStop(0.2, 'rgba(168, 208, 255, 0.28)');
-        moonHalo.addColorStop(0.6, 'rgba(120, 165, 225, 0.06)');
-        moonHalo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = moonHalo;
-        ctx.beginPath();
-        ctx.arc(845, 265, 260, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (lightning > 0.18) {
-          ctx.strokeStyle = `rgba(225, 242, 255, ${(lightning * 0.75).toFixed(3)})`;
-          ctx.shadowColor = 'rgba(168, 208, 255, 0.9)';
-          ctx.shadowBlur = 18;
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.moveTo(760, 110);
-          ctx.lineTo(735, 215);
-          ctx.lineTo(768, 295);
-          ctx.lineTo(722, 415);
-          ctx.lineTo(745, 510);
-          ctx.stroke();
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(768, 295);
-          ctx.lineTo(818, 365);
-          ctx.lineTo(806, 430);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        const roofY = 846;
-        ctx.fillStyle = '#090e1a';
-        ctx.beginPath();
-        ctx.moveTo(495, 1340);
-        ctx.lineTo(495, roofY);
-        ctx.lineTo(1065, roofY);
-        ctx.lineTo(1065, 1340);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#070b15';
-        ctx.fillRect(835, roofY - 78, 125, 78);
-        ctx.fillRect(725, roofY - 46, 56, 46);
-        ctx.strokeStyle = '#121b2e';
+        // Thin specular moonlit edge along windowsill
+        ctx.strokeStyle = 'rgba(180, 205, 240, 0.16)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(915, roofY - 78);
-        ctx.lineTo(915, roofY - 135);
-        ctx.moveTo(896, roofY - 118);
-        ctx.lineTo(934, roofY - 118);
+        ctx.moveTo(0, ledgeY);
+        ctx.lineTo(W, ledgeY);
         ctx.stroke();
 
-        ctx.strokeStyle = `rgba(168, 208, 255, ${(0.36 + lightning * 0.42).toFixed(3)})`;
-        ctx.lineWidth = 3;
+        // Delicate antique brass pocket watch / medallion floating softly into rest
+        const cx = W / 2;
+        const cy = 845;
+        const R = 168;
+
+        // Subtle outer breathing ring
+        ctx.strokeStyle = `rgba(232, 174, 102, ${0.18 + pulse * 0.14})`;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(495, roofY);
-        ctx.lineTo(1065, roofY);
+        ctx.arc(cx, cy, R + 42 + pulse * 14, 0, Math.PI * 2);
         ctx.stroke();
 
+        // Watch crown & bow loop
+        ctx.strokeStyle = 'rgba(214, 160, 92, 0.65)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(cx, cy - R - 26, 22, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#8b6232';
+        ctx.fillRect(cx - 16, cy - R - 14, 32, 18);
+
+        // Brass outer casing
+        const brassG = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+        brassG.addColorStop(0, '#d8aa6a');
+        brassG.addColorStop(0.35, '#8c6130');
+        brassG.addColorStop(0.7, '#e2b87b');
+        brassG.addColorStop(1, '#583b1c');
+        ctx.fillStyle = brassG;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inner dark dial face
+        const dialG = ctx.createRadialGradient(cx, cy - 30, 12, cx, cy, R - 18);
+        dialG.addColorStop(0, '#1e1916');
+        dialG.addColorStop(0.75, '#0c0b0e');
+        dialG.addColorStop(1, '#050608');
+        ctx.fillStyle = dialG;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R - 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle Roman tick marks
         ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const slant = -0.25;
-        const dy = Math.sqrt(1 - slant * slant);
-        for (let i = 0; i < climaxRain.length; i++) {
-          const r = climaxRain[i];
-          const travel = (t - 10.0) * r.speed + r.phase * 180;
-          const y = ((r.y0 + travel * dy) % 940) - 40;
-          const x = r.x0 + ((travel * slant) % 240);
-          const rightMask = smoothstep(450, 565, x);
-          if (rightMask <= 0.01 || y > roofY + 22) continue;
-          const x2 = x - slant * r.len;
-          const y2 = y - dy * r.len;
-          const a = r.alpha * rightMask * (0.85 + lightning * 0.45);
-          const grad = ctx.createLinearGradient(x2, y2, x, y);
-          grad.addColorStop(0, 'rgba(168, 208, 255, 0)');
-          grad.addColorStop(0.65, `rgba(168, 208, 255, ${(a * 0.55).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(240, 248, 255, ${a.toFixed(3)})`);
-          ctx.strokeStyle = grad;
-          ctx.lineWidth = r.width;
+        ctx.translate(cx, cy);
+        for (let i = 0; i < 60; i++) {
+          const ang = (i / 60) * Math.PI * 2 - Math.PI / 2;
+          const major = i % 5 === 0;
+          ctx.strokeStyle = major ? 'rgba(232, 188, 124, 0.55)' : 'rgba(232, 188, 124, 0.18)';
+          ctx.lineWidth = major ? 2.2 : 1;
           ctx.beginPath();
-          ctx.moveTo(x2, y2);
-          ctx.lineTo(x, y);
+          ctx.moveTo(Math.cos(ang) * (R - 26), Math.sin(ang) * (R - 26));
+          ctx.lineTo(Math.cos(ang) * (R - (major ? 42 : 34)), Math.sin(ang) * (R - (major ? 42 : 34)));
           ctx.stroke();
         }
 
-        const splashMist = ctx.createLinearGradient(490, roofY - 75, 490, roofY + 40);
-        splashMist.addColorStop(0, 'rgba(168, 208, 255, 0)');
-        splashMist.addColorStop(0.65, `rgba(168, 208, 255, ${(0.18 + lightning * 0.14).toFixed(3)})`);
-        splashMist.addColorStop(1, 'rgba(168, 208, 255, 0)');
-        ctx.fillStyle = splashMist;
-        ctx.fillRect(490, roofY - 75, 580, 115);
+        // Slow clock hands frozen around 2:47 AM (the sad hour)
+        const secAng = ((t * 0.45) - Math.PI / 2);
+        ctx.strokeStyle = 'rgba(240, 210, 165, 0.72)';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(0.42) * 70, Math.sin(0.42) * 70);
+        ctx.stroke();
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(-0.2) * 102, Math.sin(-0.2) * 102);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(238, 164, 86, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(secAng) * 112, Math.sin(secAng) * 112);
+        ctx.stroke();
+        ctx.fillStyle = '#e4b878';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
 
-        for (let i = 0; i < rooftopSplashes.length; i++) {
-          const sp = rooftopSplashes[i];
-          const cyc = ((t + sp.offset) % sp.period) / sp.period;
-          const rad = easeOutCubic(cyc) * sp.maxR;
-          ctx.strokeStyle = `rgba(215, 236, 255, ${((1 - cyc) * (1 - cyc) * 0.52).toFixed(3)})`;
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.ellipse(sp.x, sp.y, rad, rad * 0.28, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+        // DIEGETIC WATERMARK #1: Engraved "AVS" inside the lower dial
+        ctx.font = `500 22px ${SERIF_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = `rgba(228, 182, 114, ${0.42 + pulse * 0.16})`;
+        ctx.fillText('A  V  S', 0, 62);
         ctx.restore();
 
-        ctx.fillStyle = '#030305';
+        // Subtle reflection glint on the crystal glass
+        ctx.save();
         ctx.beginPath();
-        ctx.moveTo(-40, 1020);
-        ctx.lineTo(485, 1070);
-        ctx.lineTo(545, 1180);
-        ctx.lineTo(1120, 1245);
-        ctx.lineTo(1120, HEIGHT + 40);
-        ctx.lineTo(-40, HEIGHT + 40);
-        ctx.closePath();
+        ctx.arc(cx, cy, R - 16, 0, Math.PI * 2);
+        ctx.clip();
+        const glint = ctx.createLinearGradient(cx - 140, cy - 160, cx + 60, cy + 40);
+        glint.addColorStop(0, 'rgba(255,255,255,0.14)');
+        glint.addColorStop(0.5, 'rgba(255,255,255,0.03)');
+        glint.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = glint;
+        ctx.beginPath();
+        ctx.ellipse(cx - 48, cy - 68, 130, 52, -0.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
 
-        ctx.fillStyle = '#09090d';
-        ctx.beginPath();
-        ctx.moveTo(-40, 1020);
-        ctx.lineTo(485, 1070);
-        ctx.lineTo(465, 1094);
-        ctx.lineTo(-40, 1044);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-40, 1020);
-        ctx.lineTo(485, 1070);
-        ctx.stroke();
         ctx.restore();
       }
 
-      function renderScene5(t, alpha, camX, camY) {
+      // ============================================================
+      // SCENE 1 (3.20s – 7.45s): Act I — Forked Rainy Road & Lamp
+      // Matches vocal: "Kahan aake rukne the raaste..."
+      // ============================================================
+      function drawSceneForkRoad(t, alpha) {
+        if (alpha <= 0.005) return;
+        const local = clamp((t - 3.2) / 4.25, 0, 1);
         ctx.save();
         ctx.globalAlpha = alpha;
-        const extGrad = ctx.createRadialGradient(WIDTH * 0.52, 660, 40, WIDTH * 0.5, 720, 740);
-        extGrad.addColorStop(0, 'rgba(135, 175, 225, 0.22)');
-        extGrad.addColorStop(0.5, 'rgba(34, 52, 86, 0.16)');
-        extGrad.addColorStop(1, 'rgba(0, 0, 0, 1)');
-        ctx.fillStyle = extGrad;
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-        drawRain(t, alpha * 0.72, 0.16, -0.11, '195, 222, 255', 110);
+        // Slight cinematic upward drift
+        const camY = lerp(22, -16, easeInOut(local));
+        ctx.translate(0, camY);
 
+        drawSkyGradient('#040710', '#0b1628', '#0a101b');
+        drawStars(t, 0.25);
+
+        // Distant layered misty hills
+        const drawHill = (baseY, amp, freq, phase, color) => {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(0, H);
+          for (let x = 0; x <= W; x += 24) {
+            const y = baseY - Math.abs(Math.sin(x * freq + phase)) * amp - Math.sin(x * freq * 0.45) * (amp * 0.35);
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(W, H);
+          ctx.closePath();
+          ctx.fill();
+        };
+        drawHill(845, 78, 0.0042, 0.7, '#09111f');
+        drawHill(895, 52, 0.0061, 2.2, '#060c16');
+
+        drawMistBand(890, 260, t, 0.24, '105, 138, 182');
+
+        // Wet ground horizon
+        const groundG = ctx.createLinearGradient(0, 890, 0, H);
+        groundG.addColorStop(0, '#070b14');
+        groundG.addColorStop(0.5, '#05070e');
+        groundG.addColorStop(1, '#020307');
+        ctx.fillStyle = groundG;
+        ctx.fillRect(0, 890, W, H - 890);
+
+        // Main road leading to the emotional fork
+        const roadG = ctx.createLinearGradient(W / 2, 920, W / 2, H);
+        roadG.addColorStop(0, '#131d2d');
+        roadG.addColorStop(0.45, '#192232');
+        roadG.addColorStop(1, '#090c12');
+        ctx.fillStyle = roadG;
+
+        // Left fork
+        ctx.beginPath();
+        ctx.moveTo(475, 1080);
+        ctx.quadraticCurveTo(320, 990, 75, 910);
+        ctx.lineTo(135, 905);
+        ctx.quadraticCurveTo(375, 975, 525, 1060);
+        ctx.closePath();
+        ctx.fill();
+
+        // Right fork
+        ctx.beginPath();
+        ctx.moveTo(555, 1060);
+        ctx.quadraticCurveTo(695, 975, 945, 905);
+        ctx.lineTo(1005, 910);
+        ctx.quadraticCurveTo(755, 990, 605, 1080);
+        ctx.closePath();
+        ctx.fill();
+
+        // Foreground trunk road
+        ctx.beginPath();
+        ctx.moveTo(475, 1080);
+        ctx.lineTo(605, 1080);
+        ctx.lineTo(860, H);
+        ctx.lineTo(220, H);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle wet center dashed line
+        ctx.strokeStyle = 'rgba(218, 198, 165, 0.14)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([34, 46]);
+        ctx.beginPath();
+        ctx.moveTo(540, 1085);
+        ctx.lineTo(540, H);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Fading crimson taillight bokeh disappearing down the right fork
+        const tailP = smooth((t - 3.6) / 3.4);
+        const tx = lerp(630, 910, tailP);
+        const ty = lerp(1025, 918, tailP);
+        const tr = lerp(26, 6, tailP);
+        const ta = (1 - tailP) * 0.55;
+        if (ta > 0.02) {
+          const tg = ctx.createRadialGradient(tx, ty, 0, tx, ty, tr * 2.4);
+          tg.addColorStop(0, `rgba(255, 92, 82, ${ta})`);
+          tg.addColorStop(1, 'rgba(255, 60, 50, 0)');
+          ctx.fillStyle = tg;
+          ctx.beginPath();
+          ctx.arc(tx, ty, tr * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Vintage Streetlamp (left side of fork)
+        const lampX = 295;
+        const lampTopY = 540;
+        const bulbX = 378;
+        const bulbY = 582;
+
+        // Warm volumetric light cone
+        const flicker = 0.94 + 0.06 * Math.sin(t * 7.3) * Math.sin(t * 2.9);
+        const cone = ctx.createLinearGradient(bulbX, bulbY, bulbX + 30, 1280);
+        cone.addColorStop(0, `rgba(255, 206, 132, ${0.34 * flicker})`);
+        cone.addColorStop(0.35, `rgba(232, 166, 92, ${0.15 * flicker})`);
+        cone.addColorStop(1, 'rgba(232, 166, 92, 0)');
+        ctx.fillStyle = cone;
+        ctx.beginPath();
+        ctx.moveTo(bulbX - 20, bulbY + 8);
+        ctx.lineTo(bulbX + 20, bulbY + 8);
+        ctx.lineTo(bulbX + 285, 1300);
+        ctx.lineTo(bulbX - 235, 1300);
+        ctx.closePath();
+        ctx.fill();
+
+        // Asphalt puddle glow under streetlamp
+        const pool = ctx.createRadialGradient(bulbX + 42, 1185, 12, bulbX + 42, 1185, 280);
+        pool.addColorStop(0, `rgba(255, 198, 120, ${0.18 * flicker})`);
+        pool.addColorStop(1, 'rgba(255, 198, 120, 0)');
+        ctx.fillStyle = pool;
+        ctx.beginPath();
+        ctx.ellipse(bulbX + 42, 1185, 280, 72, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Lamp pole silhouette
+        ctx.strokeStyle = '#090b10';
+        ctx.lineWidth = 11;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(lampX, 1210);
+        ctx.lineTo(lampX, lampTopY + 38);
+        ctx.quadraticCurveTo(lampX, lampTopY - 22, lampX + 46, lampTopY - 22);
+        ctx.quadraticCurveTo(bulbX, lampTopY - 22, bulbX, bulbY - 12);
+        ctx.stroke();
+
+        // Lamp shade
+        ctx.fillStyle = '#0b0e14';
+        ctx.beginPath();
+        ctx.moveTo(bulbX - 38, bulbY);
+        ctx.quadraticCurveTo(bulbX, bulbY - 34, bulbX + 38, bulbY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glowing bulb
+        const bg = ctx.createRadialGradient(bulbX, bulbY + 6, 4, bulbX, bulbY + 6, 95);
+        bg.addColorStop(0, `rgba(255, 240, 200, ${0.95 * flicker})`);
+        bg.addColorStop(0.28, `rgba(255, 195, 115, ${0.52 * flicker})`);
+        bg.addColorStop(1, 'rgba(255, 180, 90, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(bulbX, bulbY + 6, 95, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawRain(t, 9, 0.78, '195, 214, 242');
+        ctx.restore();
+      }
+
+      // ============================================================
+      // SCENE 2 (7.25s – 9.85s): Act II — Hurricane Lantern & Fogged Glass
+      // Diegetic Watermark #2: Misty condensation etched "A V S" on pane
+      // ============================================================
+      function drawSceneLantern(t, alpha) {
+        if (alpha <= 0.005) return;
         ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        for (let i = 0; i < slowBokehDrops.length; i++) {
-          const b = slowBokehDrops[i];
-          const by = ((b.y0 + (t - 15.0) * b.speed) % 1160) + 80;
-          const bx = b.x0 + Math.sin(t * 0.7 + b.phase) * 14;
-          ctx.globalAlpha = alpha * b.alpha * (0.7 + 0.3 * Math.sin(t * 1.4 + b.phase));
-          ctx.drawImage(b.isGold ? SPRITES.bokehGold : SPRITES.bokehSilver, bx - b.size * 0.5, by - b.size * 0.5, b.size, b.size);
+        ctx.globalAlpha = alpha;
+
+        drawSkyGradient('#050811', '#0d1522', '#06070c');
+        drawBokeh(t, 0.85);
+        drawRain(t, 11, 0.62, '182, 205, 238');
+
+        // Dark rainy window frame background
+        ctx.strokeStyle = 'rgba(18, 25, 38, 0.85)';
+        ctx.lineWidth = 22;
+        ctx.strokeRect(58, 90, W - 116, 1020);
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(W * 0.62, 90);
+        ctx.lineTo(W * 0.62, 1110);
+        ctx.stroke();
+
+        // Warm fogged glass glow around the lantern
+        const sway = Math.sin(t * 2.8) * 0.08;
+        const lx = 315;
+        const ly = 870;
+        const glow = ctx.createRadialGradient(lx, ly - 55, 20, lx, ly - 55, 520);
+        glow.addColorStop(0, `rgba(255, 198, 110, ${0.42 + sway * 0.35})`);
+        glow.addColorStop(0.35, `rgba(220, 140, 62, ${0.18 + sway * 0.15})`);
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 260, W, 1120);
+
+        // Condensation mist patch on the right glass pane
+        const mistG = ctx.createRadialGradient(785, 690, 40, 785, 690, 240);
+        mistG.addColorStop(0, 'rgba(195, 212, 236, 0.10)');
+        mistG.addColorStop(1, 'rgba(195, 212, 236, 0)');
+        ctx.fillStyle = mistG;
+        ctx.beginPath();
+        ctx.arc(785, 690, 240, 0, Math.PI * 2);
+        ctx.fill();
+
+        // DIEGETIC WATERMARK #2: Faintly etched "A V S" on the fogged window glass
+        ctx.save();
+        ctx.font = `italic 400 44px ${SERIF_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(225, 236, 250, 0.22)';
+        ctx.shadowColor = 'rgba(255, 200, 130, 0.18)';
+        ctx.shadowBlur = 10;
+        ctx.fillText('A V S', 785, 690);
+        // tiny condensation drip below the V
+        const dripLen = 28 + ((t - 7.25) * 16) % 45;
+        ctx.strokeStyle = 'rgba(220, 234, 250, 0.16)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(785, 718);
+        ctx.lineTo(785, 718 + dripLen);
+        ctx.stroke();
+        ctx.restore();
+
+        // Realistic glass raindrops trailing slowly
+        for (const d of GLASS_DROPS) {
+          const dy = ((d.y + t * d.speed) % 1080) + 40;
+          ctx.strokeStyle = `rgba(210, 226, 248, ${d.alpha * 0.28})`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(d.x, Math.max(40, dy - d.trail));
+          ctx.lineTo(d.x, dy);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(230, 240, 255, ${d.alpha * 0.65})`;
+          ctx.beginPath();
+          ctx.arc(d.x, dy, d.r * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Balcony parapet / wet stone ledge
+        ctx.fillStyle = '#090a10';
+        ctx.fillRect(0, 1020, W, H - 1020);
+        ctx.fillStyle = 'rgba(238, 180, 108, 0.12)';
+        ctx.fillRect(100, 1020, 440, 4);
+
+        // Hurricane Lantern Silhouette + Flame
+        ctx.save();
+        ctx.translate(lx, ly);
+
+        // Base
+        ctx.fillStyle = '#181414';
+        ctx.fillRect(-64, 118, 128, 32);
+        ctx.fillRect(-52, 98, 104, 22);
+
+        // Warm glass chimney
+        const glassG = ctx.createRadialGradient(0, 12, 8, 0, 12, 88);
+        glassG.addColorStop(0, 'rgba(255, 246, 210, 0.95)');
+        glassG.addColorStop(0.45, 'rgba(255, 190, 96, 0.72)');
+        glassG.addColorStop(1, 'rgba(202, 110, 36, 0.18)');
+        ctx.fillStyle = glassG;
+        ctx.beginPath();
+        ctx.ellipse(0, 10, 48, 86, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Flickering candle flame
+        const fh = 38 + Math.sin(t * 11.4) * 5;
+        ctx.fillStyle = '#fff5d6';
+        ctx.beginPath();
+        ctx.ellipse(Math.sin(t * 6.5) * 2.5, 26 - fh * 0.35, 10, fh * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Iron cage bars & top cap
+        ctx.strokeStyle = '#141112';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(-48, -78);
+        ctx.lineTo(-48, 100);
+        ctx.moveTo(48, -78);
+        ctx.lineTo(48, 100);
+        ctx.moveTo(0, -82);
+        ctx.lineTo(0, 100);
+        ctx.stroke();
+
+        ctx.fillStyle = '#171415';
+        ctx.beginPath();
+        ctx.moveTo(-66, -78);
+        ctx.lineTo(66, -78);
+        ctx.lineTo(38, -118);
+        ctx.lineTo(-38, -118);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#201b1a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, -138, 22, Math.PI, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        // Warm drifting fireflies / embers rising from the lantern
+        ctx.save();
+        for (const f of FIREFLIES) {
+          const fx = lx + f.ox + Math.sin(t * f.freq + f.phase) * f.driftX + 120;
+          const fy = ly - 40 + f.oy - ((t * f.driftY) % 240);
+          const fa = (0.35 + 0.65 * Math.sin(t * 2.6 + f.phase)) * 0.85;
+          const fg = ctx.createRadialGradient(fx, fy, 0, fx, fy, f.r * 3.8);
+          fg.addColorStop(0, `rgba(255, 228, 162, ${fa})`);
+          fg.addColorStop(0.5, `rgba(238, 162, 74, ${fa * 0.4})`);
+          fg.addColorStop(1, 'rgba(238, 162, 74, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(fx, fy, f.r * 3.8, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.restore();
 
+        ctx.restore();
+      }
+
+      // ============================================================
+      // SCENE 3 (9.60s – 14.85s): Act III — Monsoon Rain & Other Roof
+      // Matches peak lyric: "Woh tere naseeb ki baarishein..."
+      // ============================================================
+      function drawSceneBaarishein(t, alpha) {
+        if (alpha <= 0.005) return;
+        const local = clamp((t - 9.6) / 5.25, 0, 1);
         ctx.save();
-        ctx.translate(camX * 0.35, camY * 0.25);
-        ctx.fillStyle = '#040508';
-        ctx.fillRect(80, 1045, WIDTH - 160, 16);
-        for (let x = 140; x <= WIDTH - 140; x += 68) ctx.fillRect(x, 1045, 7, 295);
+        ctx.globalAlpha = alpha;
 
-        ctx.fillStyle = '#020204';
-        ctx.fillRect(-40, -40, 155, HEIGHT + 80);
-        ctx.fillRect(WIDTH - 115, -40, 155, HEIGHT + 80);
-        ctx.fillRect(-40, -40, WIDTH + 80, 185);
-        ctx.fillRect(-40, 1280, WIDTH + 80, HEIGHT - 1240);
+        // Subtle lightning ambient pulse matching audio peak at ~12.5s
+        const flashDist = Math.abs(t - 12.55);
+        const flash = flashDist < 0.45 ? Math.pow(1 - flashDist / 0.45, 3) * 0.24 : 0;
 
-        ctx.fillStyle = 'rgba(6, 8, 14, 0.92)';
-        ctx.fillRect(WIDTH * 0.5 - 6, 140, 12, 1145);
-        ctx.fillRect(110, 520, WIDTH - 220, 9);
+        drawSkyGradient('#040914', '#0e1d36', '#0a1322');
+        if (flash > 0.005) {
+          ctx.fillStyle = `rgba(188, 214, 255, ${flash})`;
+          ctx.fillRect(0, 0, W, H);
+        }
 
-        const px = 418;
-        const py = 740;
-        ctx.save();
-        ctx.fillStyle = '#030407';
-        ctx.shadowColor = 'rgba(168, 208, 255, 0.38)';
-        ctx.shadowBlur = 16;
-        ctx.shadowOffsetX = 4;
-        ctx.shadowOffsetY = -2;
+        // Dramatic moon breaking through drifting storm clouds
+        const moonX = lerp(740, 685, easeInOut(local));
+        const moonY = 390;
+        const moonGlow = ctx.createRadialGradient(moonX, moonY, 24, moonX, moonY, 460);
+        moonGlow.addColorStop(0, `rgba(220, 234, 255, ${0.42 + flash * 0.6})`);
+        moonGlow.addColorStop(0.25, 'rgba(128, 168, 226, 0.16)');
+        moonGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = moonGlow;
+        ctx.fillRect(0, 0, W, 980);
+
+        ctx.fillStyle = 'rgba(228, 238, 255, 0.88)';
         ctx.beginPath();
-        ctx.ellipse(px + 6, py, 34, 42, 0.08, 0, Math.PI * 2);
+        ctx.arc(moonX, moonY, 54, 0, Math.PI * 2);
         ctx.fill();
+
+        // Volumetric diagonal moonlight shafts onto the OTHER roof
+        ctx.save();
+        const shaft = ctx.createLinearGradient(moonX, moonY, 560, 1180);
+        shaft.addColorStop(0, 'rgba(175, 206, 248, 0.14)');
+        shaft.addColorStop(0.6, 'rgba(140, 178, 232, 0.07)');
+        shaft.addColorStop(1, 'rgba(140, 178, 232, 0)');
+        ctx.fillStyle = shaft;
         ctx.beginPath();
-        ctx.moveTo(px - 10, py + 34);
-        ctx.lineTo(px + 20, py + 34);
-        ctx.bezierCurveTo(px + 65, py + 52, px + 88, py + 95, px + 82, py + 195);
-        ctx.lineTo(px + 68, py + 545);
-        ctx.lineTo(px - 74, py + 545);
-        ctx.lineTo(px - 86, py + 195);
-        ctx.bezierCurveTo(px - 92, py + 95, px - 58, py + 52, px - 10, py + 34);
+        ctx.moveTo(moonX - 45, moonY);
+        ctx.lineTo(moonX + 65, moonY);
+        ctx.lineTo(860, 1190);
+        ctx.lineTo(320, 1190);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
-        ctx.restore();
-        ctx.restore();
-      }
 
-      function renderScene6(t, alpha) {
-        const outroFade = 1 - smoothstep(18.15, 19.65, t);
-        if (outroFade <= 0.005) return;
-        ctx.save();
-        drawRain(t, alpha * outroFade * 0.42, 0.14, -0.1, '180, 205, 240', 48);
-        ctx.restore();
-      }
+        drawMistBand(860, 240, t, 0.22, '120, 152, 202');
 
-      function drawCenteredSpacedCinzel(text, cx, cy, spacing) {
-        let total = 0;
-        for (let i = 0; i < text.length; i++) {
-          total += ctx.measureText(text[i]).width;
-          if (i < text.length - 1) total += spacing;
+        // Distant city skyline — with the OTHER roof warmly lit & blessed by rain
+        const horizonY = 1090;
+        for (const b of BUILDINGS) {
+          const topY = horizonY - b.h;
+          ctx.fillStyle = b.isHeroRoof ? '#101826' : '#080e19';
+          ctx.fillRect(b.x, topY, b.w, b.h + 100);
+
+          // Highlight silver-blue wet rooftop edge
+          ctx.strokeStyle = b.isHeroRoof ? 'rgba(198, 224, 255, 0.52)' : 'rgba(125, 160, 210, 0.18)';
+          ctx.lineWidth = b.isHeroRoof ? 3 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(b.x, topY);
+          ctx.lineTo(b.x + b.w, topY);
+          ctx.stroke();
+
+          // Warm lit windows on distant buildings (especially the "other roof")
+          for (const win of b.windows) {
+            const flick = 0.78 + 0.22 * Math.sin(t * 2.2 + win.flickerPhase);
+            ctx.fillStyle = b.isHeroRoof
+              ? `rgba(255, 202, 118, ${0.72 * flick})`
+              : win.warm
+                ? `rgba(244, 188, 108, ${0.28 * flick})`
+                : `rgba(148, 188, 242, ${0.18 * flick})`;
+            ctx.fillRect(b.x + win.rx, topY + win.ry, 11, 16);
+          }
+
+          // Animated silver rain splashes on the hero roof
+          if (b.isHeroRoof) {
+            for (let k = 0; k < 5; k++) {
+              const p = ((t * 1.9 + k * 0.43) % 1);
+              const sx = b.x + 14 + (k / 4) * (b.w - 28);
+              ctx.strokeStyle = `rgba(210, 232, 255, ${(1 - p) * 0.65})`;
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.ellipse(sx, topY, p * 22, p * 5, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
         }
-        let cursor = cx - total * 0.5;
-        ctx.textAlign = 'left';
-        for (let i = 0; i < text.length; i++) {
-          ctx.fillText(text[i], cursor, cy);
-          cursor += ctx.measureText(text[i]).width + spacing;
-        }
+
+        // Empty shadowed foreground terrace (contrasting the lit distant roof)
+        const fgG = ctx.createLinearGradient(0, horizonY - 30, 0, H);
+        fgG.addColorStop(0, '#06080f');
+        fgG.addColorStop(0.18, '#04050a');
+        fgG.addColorStop(1, '#020306');
+        ctx.fillStyle = fgG;
+        ctx.fillRect(0, horizonY, W, H - horizonY);
+
+        // Heavy cinematic slanted monsoon rain
+        drawRain(t, 16, 1.0, '202, 224, 255');
+        ctx.restore();
       }
 
-      function renderAVSConstellationWatermark(t) {
-        const wmAlpha = smoothstep(0.0, 1.1, t) * (1 - smoothstep(19.15, 19.98, t));
-        if (wmAlpha <= 0.005) return;
-        const outroGlowBoost = 1 + smoothstep(17.8, 18.8, t) * 0.25;
-
+      // ============================================================
+      // SCENE 4 (14.55s – 21.786s): Act IV — Balcony Silhouette &
+      // Shimmering Rain Puddle with Diegetic Watermark #3 ("AVS")
+      // ============================================================
+      function drawSceneBalcony(t, alpha) {
+        if (alpha <= 0.005) return;
         ctx.save();
-        ctx.save();
-        ctx.font = '500 72px "Cinzel", serif';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = `rgba(245, 199, 122, ${(0.16 * wmAlpha * outroGlowBoost).toFixed(3)})`;
-        ctx.shadowColor = `rgba(245, 199, 122, ${(0.55 * wmAlpha).toFixed(3)})`;
-        ctx.shadowBlur = 22;
-        drawCenteredSpacedCinzel('AVS', AVS_CENTER_X, AVS_CENTER_Y + 3, 24);
-        ctx.restore();
+        ctx.globalAlpha = alpha;
 
-        const pts = avsStarNodes.map((n) => ({
-          x: n.bx + Math.sin(t * n.speed + n.phase) * n.driftAmp,
-          y: n.by + Math.cos(t * n.speed * 0.9 + n.phase) * n.driftAmp,
-          size: n.size,
-          tw: 0.65 + 0.35 * Math.sin(t * (n.speed * 1.4) + n.phase),
-        }));
+        // Subtle hush during dramatic breath drop (16.50s – 17.00s)
+        const breathFactor = (t >= 16.45 && t <= 17.05) ? 0.58 : 1.0;
 
-        const amb = avsAmbientFireflies.map((a) => ({
-          x: a.bx + Math.sin(t * a.freqX + a.phase) * a.ampX,
-          y: a.by + Math.cos(t * a.freqY + a.phase) * a.ampY,
-          size: a.size,
-          tw: 0.45 + 0.55 * Math.sin(t * 2.4 + a.phase),
-        }));
+        drawSkyGradient('#040812', '#0b1526', '#05070d');
+        drawStars(t, 0.22);
 
-        ctx.save();
-        ctx.lineWidth = 1.15;
-        ctx.strokeStyle = `rgba(245, 199, 122, ${(0.34 * wmAlpha * outroGlowBoost).toFixed(3)})`;
+        // Soft distant moon haze behind tall French balcony doors
+        const mh = ctx.createRadialGradient(540, 560, 30, 540, 560, 480);
+        mh.addColorStop(0, 'rgba(182, 206, 242, 0.22)');
+        mh.addColorStop(0.45, 'rgba(106, 138, 192, 0.10)');
+        mh.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = mh;
+        ctx.fillRect(0, 120, W, 980);
+
+        drawRain(t, 8, 0.55 * breathFactor, '182, 206, 238');
+
+        // Tall French balcony window frame & railing
+        const winL = 130, winR = 950, winT = 160, winB = 1090;
+        ctx.strokeStyle = '#0b101b';
+        ctx.lineWidth = 22;
+        ctx.strokeRect(winL, winT, winR - winL, winB - winT);
+        ctx.lineWidth = 10;
         ctx.beginPath();
-        for (let i = 0; i < AVS_EDGES.length; i++) {
-          const [aIdx, bIdx] = AVS_EDGES[i];
-          ctx.moveTo(pts[aIdx].x, pts[aIdx].y);
-          ctx.lineTo(pts[bIdx].x, pts[bIdx].y);
-        }
+        ctx.moveTo(W / 2, winT);
+        ctx.lineTo(W / 2, winB);
+        ctx.moveTo(winL, 580);
+        ctx.lineTo(winR, 580);
         ctx.stroke();
 
-        const maxLinkDist = 66;
-        for (let i = 0; i < amb.length; i++) {
-          let links = 0;
-          for (let j = 0; j < pts.length; j++) {
-            const d = Math.hypot(amb[i].x - pts[j].x, amb[i].y - pts[j].y);
-            if (d < maxLinkDist) {
-              ctx.strokeStyle = `rgba(245, 199, 122, ${((1 - d / maxLinkDist) * 0.20 * wmAlpha).toFixed(3)})`;
-              ctx.lineWidth = 0.85;
-              ctx.beginPath();
-              ctx.moveTo(amb[i].x, amb[i].y);
-              ctx.lineTo(pts[j].x, pts[j].y);
-              ctx.stroke();
-              if (++links >= 2) break;
-            }
-          }
-        }
-        ctx.restore();
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i];
-          ctx.globalAlpha = clamp(wmAlpha * p.tw * 0.92 * outroGlowBoost, 0, 1);
-          ctx.drawImage(SPRITES.goldFirefly, p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
-          ctx.fillStyle = '#FFF9EA';
+        // Balcony railing bars
+        ctx.strokeStyle = '#090d16';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(winL, 880);
+        ctx.lineTo(winR, 880);
+        ctx.stroke();
+        for (let x = winL + 36; x < winR; x += 64) {
+          ctx.lineWidth = 3.5;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, 1.55, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(x, 880);
+          ctx.lineTo(x, winB);
+          ctx.stroke();
         }
-        for (let i = 0; i < amb.length; i++) {
-          const f = amb[i];
-          ctx.globalAlpha = clamp(wmAlpha * f.tw * 0.65, 0, 1);
-          ctx.drawImage(SPRITES.goldFirefly, f.x - f.size * 0.5, f.y - f.size * 0.5, f.size, f.size);
-        }
+
+        // Lonely Silhouette Figure looking out into the rain
+        // Subtle head bow after 17.0s ("use bhool ja")
+        const bow = smooth((t - 16.95) / 1.5);
+        const fx = 390;
+        const feetY = 1095;
+        ctx.save();
+        // Soft cool rim glow around silhouette
+        ctx.shadowColor = 'rgba(176, 206, 250, 0.42)';
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = '#05070d';
+
+        // Torso / coat
+        ctx.beginPath();
+        ctx.moveTo(fx - 76, feetY);
+        ctx.lineTo(fx - 64, 780);
+        ctx.quadraticCurveTo(fx - 56, 706, fx - 18, 694);
+        ctx.lineTo(fx + 24, 694);
+        ctx.quadraticCurveTo(fx + 62, 708, fx + 68, 782);
+        ctx.lineTo(fx + 78, feetY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Head (bows gently during "use bhool ja")
+        ctx.beginPath();
+        ctx.arc(fx + bow * 7, 650 + bow * 9, 34, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
+
+        // Dark wet stone terrace floor
+        const floorG = ctx.createLinearGradient(0, 1090, 0, H);
+        floorG.addColorStop(0, '#090d16');
+        floorG.addColorStop(0.5, '#05070c');
+        floorG.addColorStop(1, '#020306');
+        ctx.fillStyle = floorG;
+        ctx.fillRect(0, 1090, W, H - 1090);
+
+        // Shimmering foreground rain puddle reflecting moonlight + AVS
+        const pCx = 540, pCy = 1525;
+        const puddleG = ctx.createRadialGradient(pCx, pCy, 25, pCx, pCy, 340);
+        puddleG.addColorStop(0, 'rgba(128, 162, 214, 0.16)');
+        puddleG.addColorStop(0.55, 'rgba(72, 102, 148, 0.08)');
+        puddleG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = puddleG;
+        ctx.beginPath();
+        ctx.ellipse(pCx, pCy, 340, 82, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Expanding concentric raindrop ripples in puddle
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(pCx, pCy, 330, 80, 0, 0, Math.PI * 2);
+        ctx.clip();
+        for (let i = 0; i < 6; i++) {
+          const rp = ((t * 0.55 * breathFactor + i * 0.31) % 1);
+          const rx = 440 + (i * 42) % 210;
+          const ry = 1510 + (i * 19) % 36;
+          ctx.strokeStyle = `rgba(182, 212, 248, ${(1 - rp) * 0.24})`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, rp * 110, rp * 26, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // DIEGETIC WATERMARK #3: Softly reflected "AVS" rippling in the rain puddle
+        const wave = Math.sin(t * 3.1) * 1.8;
+        ctx.font = `400 32px ${SERIF_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = `rgba(218, 232, 252, ${0.24 + 0.06 * Math.sin(t * 2.2)})`;
+        ctx.fillText('A  V  S', pCx + wave, pCy + 2);
+        ctx.restore();
+
+        // Faint distant amber glow softening behind the rain at 17.0s–19.0s
+        const warmth = fadeEnvelope(t, 16.95, 19.6, 0.5, 0.8);
+        if (warmth > 0.01) {
+          const wg = ctx.createRadialGradient(540, 1245, 20, 540, 1245, 420);
+          wg.addColorStop(0, `rgba(244, 182, 102, ${0.14 * warmth})`);
+          wg.addColorStop(1, 'rgba(244, 182, 102, 0)');
+          ctx.fillStyle = wg;
+          ctx.fillRect(0, 900, W, 680);
+        }
+
         ctx.restore();
       }
 
-      function measureSpacedText(text, spacing) {
-        let w = 0;
-        for (let i = 0; i < text.length; i++) {
-          w += ctx.measureText(text[i]).width;
-          if (i < text.length - 1) w += spacing;
+      // ============================================================
+      // Exact Whisper-Synced Lyrics (Reels Safe Zone: y 860–1295)
+      // Breath pauses (7.0–7.5, 9.5–10.0, 16.5–17.0, 19.0–19.5)
+      // are left completely clean of text for emotional impact.
+      // ============================================================
+      function drawLyrics(t) {
+        // Intro (0.25s – 3.35s)
+        const a0 = fadeEnvelope(t, 0.25, 3.35, 0.65, 0.55);
+        if (a0 > 0.005) {
+          const yOff = lerp(16, 0, smooth((t - 0.25) / 0.8));
+          drawSpacedLine(
+            [{ text: 'Me to my heart...', gold: true }],
+            W / 2, 1175 + yOff, 54, 3.2, true, a0, 0.85
+          );
         }
-        return w;
-      }
 
-      function drawSpacedText(text, x, y, spacing) {
-        let cursor = x;
-        for (let i = 0; i < text.length; i++) {
-          ctx.fillText(text[i], cursor, y);
-          cursor += ctx.measureText(text[i]).width + spacing;
+        // Act I (3.50s – 6.95s) — vocal hits at 3.5s
+        const a1 = fadeEnvelope(t, 3.50, 6.95, 0.48, 0.42);
+        if (a1 > 0.005) {
+          const yOff = lerp(14, 0, easeOut((t - 3.50) / 0.7));
+          drawSpacedLine(
+            [
+              { text: 'Kahan aake rukne the ' },
+              { text: 'raaste', gold: true },
+              { text: ',' },
+            ],
+            W / 2, 1215 + yOff, 50, 1.3, false, a1, 1.0
+          );
+          drawSpacedLine(
+            [
+              { text: 'kahan mod tha use ' },
+              { text: 'bhool ja', gold: true },
+            ],
+            W / 2, 1295 + yOff, 50, 1.3, false, a1, 1.05
+          );
         }
-        return cursor;
-      }
 
-      function renderLyrics(t) {
-        for (let sIdx = 0; sIdx < SCENES.length; sIdx++) {
-          const scene = SCENES[sIdx];
-          if (t < scene.start - 0.08 || t > scene.end + 0.08) continue;
+        // Act II (7.50s – 9.48s) — after breath pause 7.0–7.5s
+        const a2 = fadeEnvelope(t, 7.50, 9.48, 0.40, 0.36);
+        if (a2 > 0.005) {
+          const yOff = lerp(14, 0, easeOut((t - 7.50) / 0.55));
+          drawSpacedLine(
+            [
+              { text: 'Woh jo mil gaya use ' },
+              { text: 'yaad rakh', gold: true },
+              { text: ',' },
+            ],
+            W / 2, 1215 + yOff, 50, 1.3, false, a2, 1.0
+          );
+          drawSpacedLine(
+            [
+              { text: 'jo nahi mila use ' },
+              { text: 'bhool ja', gold: true },
+            ],
+            W / 2, 1295 + yOff, 50, 1.3, false, a2, 1.05
+          );
+        }
 
-          const dur = scene.end - scene.start;
-          const localT = t - scene.start;
-          const fadeInDur = Math.min(0.65, dur * 0.34);
-          const fadeOutDur = Math.min(0.62, dur * 0.35);
-          const alpha = smoothstep(0, fadeInDur, localT) * (1 - smoothstep(dur - fadeOutDur, dur, localT));
-          if (alpha <= 0.005) continue;
+        // Act III (10.00s – 14.48s) — after breath pause 9.5–10.0s
+        const a3 = fadeEnvelope(t, 10.00, 14.48, 0.52, 0.45);
+        if (a3 > 0.005) {
+          const yOff = lerp(16, 0, easeOut((t - 10.00) / 0.7));
+          drawSpacedLine(
+            [
+              { text: 'Woh tere naseeb ki ' },
+              { text: 'baarishein', gold: true },
+            ],
+            W / 2, 1215 + yOff, 51, 1.3, false, a3, 1.1
+          );
+          drawSpacedLine(
+            [
+              { text: 'kisi ' },
+              { text: 'aur chhat', gold: true },
+              { text: ' pe baras gayi' },
+            ],
+            W / 2, 1295 + yOff, 51, 1.3, false, a3, 1.1
+          );
+        }
 
-          const yOffset = (1 - easeOutCubic(clamp(localT / fadeInDur, 0, 1))) * 16 + smoothstep(dur - fadeOutDur, dur, localT) * -10;
-          const edgeSoftness = 1 - alpha;
-          const spacing = scene.letterSpacing + edgeSoftness * 1.4;
+        // Act IV-A (14.55s – 16.48s): "Dil-e-bekhabar meri baat sun,"
+        const a4a = fadeEnvelope(t, 14.55, 16.48, 0.40, 0.25);
+        // Act IV-B (17.00s – 19.00s): dimmed line 1 + blooming "use bhool ja"
+        const a4b = fadeEnvelope(t, 17.00, 19.00, 0.36, 0.42);
+        if (a4a > 0.005) {
+          drawSpacedLine(
+            [
+              { text: 'Dil-e-bekhabar', gold: true },
+              { text: ' meri baat sun,' },
+            ],
+            W / 2, 1215, 51, 1.4, false, a4a, 1.05
+          );
+        }
+        if (a4b > 0.005) {
+          drawSpacedLine(
+            [
+              { text: 'Dil-e-bekhabar', gold: true },
+              { text: ' meri baat sun,' },
+            ],
+            W / 2, 1215, 51, 1.4, false, a4b * 0.45, 0.6
+          );
+          drawSpacedLine(
+            [
+              { text: 'use ' },
+              { text: 'bhool ja', gold: true },
+            ],
+            W / 2, 1298, 56, 2.0, false, a4b, 1.25
+          );
+        }
 
-          ctx.save();
-          ctx.textBaseline = 'middle';
-          ctx.textAlign = 'left';
-          ctx.font = `${scene.italic ? 'italic 400' : '500'} ${scene.fontSize}px "Cormorant Garamond", "Playfair Display", serif`;
-
-          const lineHeight = scene.fontSize * 1.46;
-          const startY = scene.yPos - ((scene.lines.length - 1) * lineHeight) * 0.5 + yOffset;
-
-          for (let l = 0; l < scene.lines.length; l++) {
-            const segments = scene.lines[l];
-            const lineY = startY + l * lineHeight;
-            let totalLineWidth = 0;
-            for (let k = 0; k < segments.length; k++) {
-              totalLineWidth += measureSpacedText(segments[k].text, spacing);
-              if (k < segments.length - 1) totalLineWidth += spacing;
-            }
-            let drawX = (WIDTH - totalLineWidth) * 0.5;
-            for (let k = 0; k < segments.length; k++) {
-              const seg = segments[k];
-              if (seg.highlight) {
-                ctx.fillStyle = `rgba(245, 199, 122, ${alpha.toFixed(3)})`;
-                ctx.shadowColor = `rgba(245, 199, 122, ${(0.62 * alpha).toFixed(3)})`;
-                ctx.shadowBlur = 18 + edgeSoftness * 16;
-              } else if (scene.goldGlow) {
-                ctx.fillStyle = `rgba(242, 239, 233, ${(alpha * 0.96).toFixed(3)})`;
-                ctx.shadowColor = `rgba(245, 199, 122, ${(0.55 * alpha).toFixed(3)})`;
-                ctx.shadowBlur = 22 + edgeSoftness * 14;
-              } else {
-                ctx.fillStyle = `rgba(242, 239, 233, ${(alpha * 0.96).toFixed(3)})`;
-                ctx.shadowColor = `rgba(0, 0, 0, ${(0.75 * alpha).toFixed(3)})`;
-                ctx.shadowBlur = 16 + edgeSoftness * 14;
-              }
-              ctx.shadowOffsetX = 0;
-              ctx.shadowOffsetY = 2;
-              drawX = drawSpacedText(seg.text, drawX, lineY, spacing);
-            }
-          }
-          ctx.restore();
+        // Outro Echo (19.52s – 21.55s) — soft dissolving whisper
+        const a5 = fadeEnvelope(t, 19.52, 21.55, 0.45, 0.85);
+        if (a5 > 0.005) {
+          const drift = lerp(10, -8, smooth((t - 19.52) / 2.03));
+          drawSpacedLine(
+            [{ text: 'use bhool ja...', gold: true }],
+            W / 2, 995 + drift, 46, 4.6, true, a5 * 0.92, 0.9
+          );
         }
       }
 
-      function renderFrame(t) {
-        const time = clamp(t, 0, DURATION);
-        const camX = Math.sin(time * 0.32) * 14;
-        const camY = Math.cos(time * 0.24) * 8;
+      // ============================================================
+      // MASTER DETERMINISTIC FRAME RENDERER
+      // ============================================================
+      function renderFrame(rawT) {
+        const t = clamp(Number(rawT) || 0, 0, DURATION);
 
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        // Clean base fill
+        ctx.fillStyle = '#03050a';
+        ctx.fillRect(0, 0, W, H);
 
-        const xf = 0.65;
-        const w1 = 1 - smoothstep(3.0 - xf * 0.5, 3.0 + xf * 0.5, time);
-        const w2 = smoothstep(3.0 - xf * 0.5, 3.0 + xf * 0.5, time) * (1 - smoothstep(6.0 - xf * 0.5, 6.0 + xf * 0.5, time));
-        const w3 = smoothstep(6.0 - xf * 0.5, 6.0 + xf * 0.5, time) * (1 - smoothstep(10.0 - xf * 0.5, 10.0 + xf * 0.5, time));
-        const w4 = smoothstep(10.0 - xf * 0.5, 10.0 + xf * 0.5, time) * (1 - smoothstep(15.0 - xf * 0.5, 15.0 + xf * 0.5, time));
-        const w5 = smoothstep(15.0 - xf * 0.5, 15.0 + xf * 0.5, time) * (1 - smoothstep(18.0 - xf * 0.5, 18.0 + xf * 0.5, time));
-        const w6 = smoothstep(18.0 - xf * 0.5, 18.0 + xf * 0.5, time);
+        // Smooth overlapping cross-dissolves mapped to audio pauses
+        const s0 = t < 3.55 ? 1 - smooth((t - 3.05) / 0.5) : 0;
+        const s1 = smooth((t - 3.05) / 0.5) * (1 - smooth((t - 7.10) / 0.45));
+        const s2 = smooth((t - 7.10) / 0.45) * (1 - smooth((t - 9.55) / 0.45));
+        const s3 = smooth((t - 9.55) / 0.45) * (1 - smooth((t - 14.35) / 0.5));
+        const s4 = smooth((t - 14.35) / 0.5);
 
-        if (w1 > 0.001) renderScene1(time, w1);
-        if (w2 > 0.001) renderScene2(time, w2, camX, camY);
-        if (w3 > 0.001) renderScene3(time, w3, camX, camY);
-        if (w4 > 0.001) renderScene4(time, w4, camX, camY);
-        if (w5 > 0.001) renderScene5(time, w5, camX, camY);
-        if (w6 > 0.001) renderScene6(time, w6);
+        if (s0 > 0.005) drawSceneIntro(t, s0);
+        if (s1 > 0.005) drawSceneForkRoad(t, s1);
+        if (s2 > 0.005) drawSceneLantern(t, s2);
+        if (s3 > 0.005) drawSceneBaarishein(t, s3);
+        if (s4 > 0.005) drawSceneBalcony(t, s4);
 
-        renderLyrics(time);
-        renderAVSConstellationWatermark(time);
+        // Cinematic dark vignette + subtle organic film grain
+        drawVignetteAndGrain(t, 0.72);
+
+        // Whisper-synced lyrics (kept inside Reels safe zone)
+        drawLyrics(t);
+
+        // Opening fade-in (0.00s–0.45s) & velvet fade-to-black (20.85s–21.786s)
+        const openFade = 1 - smooth(t / 0.45);
+        const closeFade = smooth((t - 20.85) / 0.936);
+        const black = Math.max(openFade, closeFade);
+        if (black > 0.005) {
+          ctx.fillStyle = `rgba(0, 0, 0, ${black})`;
+          ctx.fillRect(0, 0, W, H);
+        }
       }
 
-      // Expose deterministic frame-stepping hooks for Playwright renderer
+      // Expose Playwright deterministic hooks
       window.renderFrame = renderFrame;
       window.seekTo = renderFrame;
       window.getDuration = () => DURATION;
 
-      // Draw initial frame for interactive browser preview
+      // Render frame 0 immediately so there is never a blank canvas
       renderFrame(0);
     })();
   </script>
