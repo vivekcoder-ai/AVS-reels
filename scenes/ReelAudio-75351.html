@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chaand Jaise Ho — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #02050c; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #02050c;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // AVS SCENE — ReelAudio-75351.mp3 (Exact Duration: 19.670s)
+      // Upgraded 9.5/10 Multi-Act Cut:
+      //  - Act I (0.0–6.4s): Wide velvet moonlit lake, soft layered
+      //    nebula clouds, wavy shimmering water path (zero ladder rects!),
+      //    diegetic star constellation "A · V · S" (#1)
+      //  - Act II (6.2–13.3s): Lake-edge stone balcony angle with lone
+      //    rim-lit silhouette gazing at the moon + rippling "A V S" (#2)
+      //  - Act III (13.1–19.67s): Ornate glowing lotus diya boat close-up
+      //    drifting across dark mirror water with flame reflection &
+      //    engraved brass "AVS" (#3)
+      // ============================================================
+      const W = 1080, H = 1920, DURATION = 19.670;
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
+      const fadeEnv = (t, s, e, fin = 0.22, fout = 0.24) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+
+      const rng = mulberry32(7535199);
+      const STARS = Array.from({ length: 160 }, () => ({
+        x: rng() * W, y: rng() * 980, r: 0.6 + rng() * 2.0,
+        phase: rng() * Math.PI * 2, speed: 0.9 + rng() * 2.4,
+      }));
+      // Soft multi-puff cloud wisps (never flat ovals!)
+      const CLOUD_PUFFS = Array.from({ length: 28 }, () => ({
+        x: rng() * (W + 300) - 150,
+        y: 190 + rng() * 640,
+        r: 95 + rng() * 165,
+        speed: 5 + rng() * 9,
+        alpha: 0.025 + rng() * 0.032,
+      }));
+      const PETALS = Array.from({ length: 26 }, () => ({
+        x: rng() * W, y: rng() * H, r: 4 + rng() * 6.5,
+        speed: 22 + rng() * 32, sway: 22 + rng() * 44, phase: rng() * Math.PI * 2,
+        rot: rng() * Math.PI * 2, alpha: 0.22 + rng() * 0.34,
+      }));
+      const FIREFLIES = Array.from({ length: 30 }, () => ({
+        x: rng() * W, y: 880 + rng() * 820, r: 1.6 + rng() * 3.8,
+        phase: rng() * Math.PI * 2, drift: 18 + rng() * 32,
+      }));
+
+      // Offscreen subtle film grain
+      const gC = document.createElement('canvas'); gC.width = 256; gC.height = 256;
+      const gX = gC.getContext('2d'); const gD = gX.createImageData(256, 256);
+      const gr = mulberry32(9113);
+      for (let i = 0; i < gD.data.length; i += 4) {
+        const v = Math.floor(gr() * 255);
+        gD.data[i] = gD.data[i + 1] = gD.data[i + 2] = v; gD.data[i + 3] = 14;
+      }
+      gX.putImageData(gD, 0, 0);
+
+      function drawWordLine(words, t, y, fontSize, lineAlpha, italic = false) {
+        if (lineAlpha <= 0.005) return;
+        ctx.save();
+        ctx.font = `${italic ? 'italic ' : ''}400 ${fontSize}px ${SERIF}`;
+        ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        const spaceW = ctx.measureText(' ').width + 5;
+        const widths = words.map((w) => ctx.measureText(w.text).width);
+        const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * (words.length - 1);
+        let x = W / 2 - totalW / 2;
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const spoken = smooth((t - w.s + 0.05) / 0.20);
+          const a = lineAlpha * (0.24 + 0.76 * spoken);
+          if (w.pearl && spoken > 0.12) {
+            ctx.shadowColor = `rgba(218, 232, 255, ${0.84 * a})`; ctx.shadowBlur = 24;
+            ctx.fillStyle = `rgba(246, 250, 255, ${a})`;
+          } else if (w.gold && spoken > 0.12) {
+            ctx.shadowColor = `rgba(248, 198, 118, ${0.82 * a})`; ctx.shadowBlur = 24;
+            ctx.fillStyle = `rgba(250, 210, 138, ${a})`;
+          } else {
+            ctx.shadowColor = `rgba(4, 8, 18, ${0.88 * a})`; ctx.shadowBlur = 14;
+            ctx.fillStyle = `rgba(234, 238, 246, ${a})`;
+          }
+          ctx.fillText(w.text, x, y);
+          x += widths[i] + spaceW;
+        }
+        ctx.restore();
+      }
+
+      // Soft organic sky + moon + layered cloud wisps
+      function drawSkyBase(t, moonX, moonY, moonR, boost = 0) {
+        const skyG = ctx.createLinearGradient(0, 0, 0, 1120);
+        skyG.addColorStop(0, '#02050d'); skyG.addColorStop(0.5, '#071328'); skyG.addColorStop(1, '#0e1f3b');
+        ctx.fillStyle = skyG; ctx.fillRect(0, 0, W, 1120);
+
+        for (const s of STARS) {
+          const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+          ctx.fillStyle = `rgba(222, 236, 255, ${tw * 0.72})`;
+          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        }
+
+        const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.3, moonX, moonY, moonR * 4.5 + boost * 80);
+        halo.addColorStop(0, `rgba(232, 242, 255, ${0.46 + boost * 0.14})`);
+        halo.addColorStop(0.3, `rgba(138, 176, 234, ${0.18 + boost * 0.05})`);
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo; ctx.fillRect(0, 0, W, 1120);
+
+        const mG = ctx.createRadialGradient(moonX - moonR * 0.2, moonY - moonR * 0.2, moonR * 0.1, moonX, moonY, moonR);
+        mG.addColorStop(0, '#fcfdff'); mG.addColorStop(0.7, '#dce7fb'); mG.addColorStop(1, '#a9c0e6');
+        ctx.fillStyle = mG; ctx.beginPath(); ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2); ctx.fill();
+
+        // Organic soft billowing cloud wisps
+        for (const p of CLOUD_PUFFS) {
+          const cx = ((p.x + t * p.speed) % (W + 360)) - 180;
+          const cg = ctx.createRadialGradient(cx, p.y, 6, cx, p.y, p.r);
+          cg.addColorStop(0, `rgba(165, 192, 232, ${p.alpha})`);
+          cg.addColorStop(0.55, `rgba(110, 142, 192, ${p.alpha * 0.4})`);
+          cg.addColorStop(1, 'rgba(110, 142, 192, 0)');
+          ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // Soft organic glowing water shimmer (replaces flat ladder bars!)
+      function drawOrganicLakeShimmer(t, horizon, centerX) {
+        const lakeG = ctx.createLinearGradient(0, horizon, 0, H);
+        lakeG.addColorStop(0, '#0c1a33'); lakeG.addColorStop(0.45, '#060e1c'); lakeG.addColorStop(1, '#02040a');
+        ctx.fillStyle = lakeG; ctx.fillRect(0, horizon, W, H - horizon);
+
+        // Soft volumetric blurred moonlight glow column on water
+        const col = ctx.createRadialGradient(centerX, horizon + 120, 20, centerX, horizon + 260, 420);
+        col.addColorStop(0, 'rgba(204, 224, 255, 0.28)');
+        col.addColorStop(0.45, 'rgba(126, 162, 218, 0.12)');
+        col.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = col; ctx.fillRect(0, horizon, W, 860);
+
+        // Gentle curved bezier wave glints
+        ctx.save(); ctx.lineCap = 'round';
+        for (let i = 0; i < 24; i++) {
+          const p = i / 23;
+          const y = horizon + 18 + p * 640;
+          const halfW = (30 + p * 170) * (0.75 + 0.25 * Math.sin(t * 1.6 + i * 1.1));
+          const sx = centerX + Math.sin(t * 1.2 + i * 0.8) * 18;
+          ctx.strokeStyle = `rgba(218, 234, 255, ${(1 - p * 0.75) * 0.16})`;
+          ctx.lineWidth = 1.6 + p * 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sx - halfW, y);
+          ctx.quadraticCurveTo(sx, y + Math.sin(t * 2.4 + i) * 6, sx + halfW, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT I (0.00s – 6.45s): Wide Velvet Moonlit Lake
+      // Diegetic Watermark #1: Star constellation "A · V · S"
+      // ============================================================
+      function drawActLakeWide(t, alpha) {
+        if (alpha <= 0.005) return;
+        ctx.save(); ctx.globalAlpha = alpha;
+        const mx = 540 + Math.sin(t * 0.18) * 14, my = 490;
+        drawSkyBase(t, mx, my, 108, 0);
+
+        // DIEGETIC WATERMARK #1: Star constellation "A · V · S"
+        ctx.save();
+        ctx.font = `400 22px ${SERIF}`; ctx.textAlign = 'center';
+        ctx.shadowColor = 'rgba(205, 224, 255, 0.72)'; ctx.shadowBlur = 14;
+        ctx.fillStyle = 'rgba(226, 238, 255, 0.34)';
+        ctx.fillText('A  ·  V  ·  S', 255, 310);
+        ctx.restore();
+
+        const horizon = 1045;
+        ctx.fillStyle = '#071122'; ctx.beginPath(); ctx.moveTo(0, horizon + 10);
+        for (let x = 0; x <= W; x += 22) ctx.lineTo(x, horizon - 28 - Math.abs(Math.sin(x * 0.0038 + 0.9)) * 124);
+        ctx.lineTo(W, horizon + 10); ctx.closePath(); ctx.fill();
+
+        drawOrganicLakeShimmer(t, horizon, mx);
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT II (6.15s – 13.40s): Balcony Silhouette Gazing at Moon
+      // Diegetic Watermark #2: Rippling "A V S" reflected in water
+      // ============================================================
+      function drawActSilhouette(t, alpha) {
+        if (alpha <= 0.005) return;
+        ctx.save(); ctx.globalAlpha = alpha;
+        const mx = 620, my = 435;
+        drawSkyBase(t, mx, my, 92, 0.25);
+
+        const horizon = 1045;
+        drawOrganicLakeShimmer(t, horizon, mx);
+
+        // Stone balcony railing in foreground silhouette
+        ctx.fillStyle = '#060910';
+        ctx.fillRect(0, 975, W, 18);
+        for (let x = 40; x < W; x += 72) ctx.fillRect(x, 975, 10, 125);
+        ctx.fillRect(0, 1095, W, 42);
+
+        // Lone silhouetted figure in silver moonlit rim-light
+        const fx = 285, fy = 1100;
+        ctx.save();
+        ctx.shadowColor = 'rgba(196, 222, 255, 0.48)'; ctx.shadowBlur = 28;
+        ctx.fillStyle = '#05080f';
+        ctx.beginPath();
+        ctx.moveTo(fx - 76, fy); ctx.lineTo(fx - 64, 755);
+        ctx.quadraticCurveTo(fx - 52, 682, fx - 12, 672);
+        ctx.lineTo(fx + 26, 672);
+        ctx.quadraticCurveTo(fx + 62, 686, fx + 68, 760);
+        ctx.lineTo(fx + 78, fy); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.arc(fx + 8, 628, 35, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // DIEGETIC WATERMARK #2: Rippling reflection "A V S" in lake water
+        ctx.save();
+        ctx.font = `400 28px ${SERIF}`; ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(210, 228, 252, 0.26)';
+        ctx.fillText('A  V  S', mx + Math.sin(t * 2.2) * 3.5, 1515);
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT III (13.00s – 19.670s): Close-Up Ornate Floating Diya /
+      // Lotus Lantern Drifting Across Mirror Lake
+      // Diegetic Watermark #3: Engraved "AVS" on glowing brass rim
+      // ============================================================
+      function drawActLanternClose(t, alpha) {
+        if (alpha <= 0.005) return;
+        const p = clamp((t - 13.0) / 6.67, 0, 1);
+        ctx.save(); ctx.globalAlpha = alpha;
+        const boost = fadeEnv(t, 14.0, 17.8, 0.9, 1.2);
+        drawSkyBase(t, 540, 390, 118, boost);
+
+        const horizon = 940;
+        drawOrganicLakeShimmer(t, horizon, 540);
+
+        // Close-up ornate glowing lotus diya boat
+        const bx = lerp(475, 585, smooth(p));
+        const by = 1525 + Math.sin(t * 1.6) * 7;
+
+        // Warm golden water reflection beneath lantern
+        const wg = ctx.createRadialGradient(bx, by + 30, 14, bx, by + 30, 270);
+        wg.addColorStop(0, 'rgba(255, 206, 120, 0.46)');
+        wg.addColorStop(0.45, 'rgba(222, 134, 52, 0.16)');
+        wg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = wg; ctx.beginPath(); ctx.ellipse(bx, by + 32, 270, 88, 0, 0, Math.PI * 2); ctx.fill();
+
+        // Lotus petals around base
+        ctx.save(); ctx.translate(bx, by);
+        for (let k = -3; k <= 3; k++) {
+          ctx.fillStyle = k % 2 === 0 ? '#6f3224' : '#8b4330';
+          ctx.beginPath();
+          ctx.ellipse(k * 20, -4 - Math.abs(k) * 2, 22, 14, k * 0.24, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Brass diya bowl
+        const bowlG = ctx.createLinearGradient(-72, 0, 72, 26);
+        bowlG.addColorStop(0, '#5a3a18'); bowlG.addColorStop(0.5, '#d4a259'); bowlG.addColorStop(1, '#4c3014');
+        ctx.fillStyle = bowlG;
+        ctx.beginPath(); ctx.moveTo(-74, -6); ctx.quadraticCurveTo(0, 42, 74, -6); ctx.closePath(); ctx.fill();
+
+        // Flickering warm flame + inner glow
+        const fh = 58 + Math.sin(t * 10.2) * 7;
+        const flG = ctx.createRadialGradient(0, -34, 4, 0, -34, 96);
+        flG.addColorStop(0, 'rgba(255, 250, 224, 0.96)');
+        flG.addColorStop(0.32, 'rgba(255, 188, 86, 0.56)');
+        flG.addColorStop(1, 'rgba(255, 150, 50, 0)');
+        ctx.fillStyle = flG; ctx.beginPath(); ctx.arc(0, -34, 96, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff9e4';
+        ctx.beginPath(); ctx.ellipse(Math.sin(t * 6.1) * 3, -22 - fh * 0.35, 13, fh * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+
+        // DIEGETIC WATERMARK #3: Engraved "AVS" on glowing brass bowl
+        ctx.font = `500 18px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(60, 36, 12, 0.78)';
+        ctx.fillText('AVS', 0, 10);
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function drawAtmosphere(t) {
+        for (const f of FIREFLIES) {
+          const fx = f.x + Math.sin(t * 0.9 + f.phase) * f.drift;
+          const fy = f.y + Math.cos(t * 0.7 + f.phase) * 18;
+          const fa = (0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 2.2 + f.phase))) * 0.44;
+          const fg = ctx.createRadialGradient(fx, fy, 0, fx, fy, f.r * 4.2);
+          fg.addColorStop(0, `rgba(255, 226, 164, ${fa})`); fg.addColorStop(1, 'rgba(255, 192, 102, 0)');
+          ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(fx, fy, f.r * 4.2, 0, Math.PI * 2); ctx.fill();
+        }
+        for (const p of PETALS) {
+          const px = (p.x + Math.sin(t * 0.8 + p.phase) * p.sway + W) % W;
+          const py = ((p.y + t * p.speed) % (H + 60)) - 30;
+          ctx.save(); ctx.translate(px, py); ctx.rotate(p.rot + t * 0.65);
+          ctx.fillStyle = `rgba(232, 238, 248, ${p.alpha})`;
+          ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * 0.48, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        const vg = ctx.createRadialGradient(W / 2, H * 0.42, 280, W / 2, H * 0.5, 1180);
+        vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.68, 'rgba(2,4,10,0.32)'); vg.addColorStop(1, 'rgba(0,0,0,0.78)');
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+        const ox = Math.floor((t * 26) % 256); const oy = Math.floor((t * 14) % 256);
+        ctx.save(); ctx.globalAlpha = 0.25;
+        for (let x = -ox; x < W; x += 256) for (let y = -oy; y < H; y += 256) ctx.drawImage(gC, x, y);
+        ctx.restore();
+      }
+
+      function drawLyrics(t) {
+        const a1 = fadeEnv(t, 0.38, 2.72, 0.16, 0.20);
+        if (a1 > 0.005) {
+          drawWordLine([{ text: 'Chaand', s: 0.42, pearl: true }, { text: 'jaise', s: 0.86 }, { text: 'ho,', s: 1.36 }], t, 1220, 56, a1, true);
+          drawWordLine([{ text: 'chaand', s: 1.60, pearl: true }, { text: 'lagte', s: 2.04 }, { text: 'ho', s: 2.54 }], t, 1300, 56, a1, true);
+        }
+        const a2 = fadeEnv(t, 3.22, 5.92, 0.18, 0.24);
+        if (a2 > 0.005) {
+          drawWordLine([{ text: 'Chaand', s: 3.28, pearl: true }, { text: 'jaise', s: 3.92 }, { text: 'ho,', s: 4.56 }], t, 1220, 54, a2 * 0.92, true);
+          drawWordLine([{ text: 'chaand', s: 4.76, pearl: true }, { text: 'lagte', s: 5.24 }, { text: 'ho', s: 5.66 }], t, 1300, 54, a2 * 0.92, true);
+        }
+        const a3 = fadeEnv(t, 6.34, 9.42, 0.18, 0.26);
+        if (a3 > 0.005) {
+          drawWordLine([{ text: 'Thode', s: 6.40 }, { text: 'khaamosh', s: 6.70, pearl: true }, { text: 'ho,', s: 7.24 }], t, 1218, 52, a3);
+          drawWordLine([{ text: 'magar', s: 7.38 }, { text: 'bahut', s: 7.66 }, { text: 'khaas', s: 8.52, gold: true }, { text: 'lagte', s: 8.82 }, { text: 'ho', s: 9.24 }], t, 1300, 54, a3, true);
+        }
+        const a4 = fadeEnv(t, 10.10, 12.82, 0.18, 0.24);
+        if (a4 > 0.005) {
+          drawWordLine([{ text: 'Yun', s: 10.16 }, { text: 'to', s: 10.36 }, { text: 'taareef', s: 10.56, pearl: true }, { text: 'ke', s: 11.04 }, { text: 'qaabil', s: 11.22, pearl: true }], t, 1218, 50, a4);
+          drawWordLine([{ text: 'bhi', s: 11.58 }, { text: 'bahut', s: 11.80 }, { text: 'kuch', s: 12.10 }, { text: 'hai,', s: 12.32 }, { text: 'toh', s: 12.50 }, { text: 'ho', s: 12.66 }], t, 1296, 50, a4);
+        }
+        const a5 = fadeEnv(t, 13.44, 17.05, 0.18, 0.50);
+        if (a5 > 0.005) {
+          drawWordLine([{ text: 'Magar', s: 13.50 }, { text: 'jo', s: 13.74 }, { text: 'thoda', s: 13.92 }, { text: 'muskura', s: 14.22, gold: true }, { text: 'do,', s: 14.62 }], t, 1216, 52, a5, true);
+          drawWordLine([{ text: 'to', s: 14.82 }, { text: 'lajawaab', s: 15.72, gold: true }, { text: 'lagte', s: 16.32 }, { text: 'ho', s: 16.78 }], t, 1304, 60, a5, true);
+        }
+      }
+
+      function renderFrame(rawT) {
+        const t = clamp(Number(rawT) || 0, 0, DURATION);
+        ctx.fillStyle = '#02050c'; ctx.fillRect(0, 0, W, H);
+        const s1 = t < 6.55 ? 1 - smooth((t - 5.95) / 0.6) : 0;
+        const s2 = smooth((t - 5.95) / 0.6) * (1 - smooth((t - 12.9) / 0.6));
+        const s3 = smooth((t - 12.9) / 0.6);
+        if (s1 > 0.005) drawActLakeWide(t, s1);
+        if (s2 > 0.005) drawActSilhouette(t, s2);
+        if (s3 > 0.005) drawActLanternClose(t, s3);
+        drawAtmosphere(t);
+        drawLyrics(t);
+        const black = Math.max(1 - smooth(t / 0.45), smooth((t - 18.65) / 1.02));
+        if (black > 0.005) { ctx.fillStyle = `rgba(0,0,0,${black})`; ctx.fillRect(0, 0, W, H); }
+      }
+
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+      renderFrame(0);
+    })();
+  </script>
+</body>
+</html>

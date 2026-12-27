@@ -70,6 +70,22 @@ Permanent rulebook for creating hand-crafted `scenes/<name>.html` files in the `
 
 ---
 
+## 7. Visual Craft Standards (Learned from Review)
+
+- **Multi-act camera variety:** Never hold one static background for the full reel; shift scenes/angles every ~5–7s to keep retention high (e.g., wide establishing → intimate silhouette/close-up → hero glowing object).
+- **Organic craft over flat primitives:**
+  - Steam/smoke → curly bezier wisps (never stacked circles)
+  - Light shafts → multi-layer feathered gradients (never hard-edged polygons)
+  - Clouds → soft multi-puff radial clusters (never flat ovals)
+  - Water reflections → gentle curved bezier wave glints + glow column (never straight ladder rects)
+  - Hair/silk/wind → thin tapered layered curves with rim highlights (never thick uniform sine bands)
+  - Props → add micro-detail (clock ticks, wood grain, resting pens, distant benches/silhouettes for depth)
+- **Strict diegetic `AVS` rule:** Every `AVS` mark must physically belong to an object (notebook margin, brass inkwell, engraved medallion, fogged glass, rippling water, lotus diya)—never bare floating text on a dark background.
+- **Location continuity:** When the lyric describes someone entering or something happening in the **current place**, keep the **same scene/location** and animate the character/event entering it—do **not** hard-cut to an unrelated abstract background.
+- **Mood truth:** Match palette and lighting to the actual shayari's emotion (deep melancholic heartbreak vs. warm moonlit longing vs. playful-romantic).
+
+---
+
 ## Pre-Delivery Checklist
 
 - [ ] Filename matches `audio_bank/<name>.mp3` → `scenes/<name>.html`

@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kal Paper Hai Mera — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #04060c; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #04060c;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // AVS SCENE — ReelAudio-70340.mp3 (Exact Duration: 14.968s)
+      // Silhouette Storytelling Cut:
+      //  - Act I (0.00–6.25s): Boy silhouette studying late at night
+      //    at warm desk lamp (notebook margin "A V S" #1)
+      //  - Act II (5.90–10.30s): Boy silhouette writing his exam
+      //    under feathered light shaft (brass inkwell "AVS" #2)
+      //  - Act III (9.80–14.968s): Poetic girl side-profile silhouette
+      //    with wind-swept open flowing zulfein + golden rim-light
+      //    (engraved brass pendant "AVS" #3)
+      // ============================================================
+      const W = 1080, H = 1920, DURATION = 14.968;
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
+      const fadeEnv = (t, s, e, fin = 0.22, fout = 0.24) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+
+      const rng = mulberry32(7034099);
+      const RAIN = Array.from({ length: 95 }, () => ({
+        x: rng() * W, y: rng() * 1100, len: 38 + rng() * 82, speed: 520 + rng() * 480, alpha: 0.08 + rng() * 0.22,
+      }));
+      const DUST = Array.from({ length: 65 }, () => ({
+        x: rng() * W, y: rng() * H, r: 1.4 + rng() * 4.2, phase: rng() * Math.PI * 2,
+        speed: 14 + rng() * 34, drift: 18 + rng() * 44, warm: rng() > 0.25,
+      }));
+      // 34 flowing hair/zulfein strands streaming out from the girl's crown/back
+      const HAIR_STRANDS = Array.from({ length: 34 }, (_, i) => ({
+        ox: 34 + (i % 7) * 6,
+        oy: -158 + (i / 33) * 145,
+        len: 260 + rng() * 340,
+        amp: 22 + rng() * 44,
+        freq: 0.0085 + rng() * 0.0055,
+        speed: 1.4 + rng() * 1.1,
+        phase: rng() * Math.PI * 2,
+        thick: 1.6 + rng() * 4.8,
+        droop: 45 + rng() * 130,
+        isRim: rng() < 0.36,
+      }));
+
+      // Offscreen subtle film grain
+      const gC = document.createElement('canvas'); gC.width = 256; gC.height = 256;
+      const gX = gC.getContext('2d'); const gD = gX.createImageData(256, 256);
+      const gr = mulberry32(4409);
+      for (let i = 0; i < gD.data.length; i += 4) {
+        const v = Math.floor(gr() * 255);
+        gD.data[i] = gD.data[i + 1] = gD.data[i + 2] = v; gD.data[i + 3] = 14;
+      }
+      gX.putImageData(gD, 0, 0);
+
+      function drawWordLine(words, t, y, fontSize, lineAlpha, italic = false) {
+        if (lineAlpha <= 0.005) return;
+        ctx.save();
+        ctx.font = `${italic ? 'italic ' : ''}400 ${fontSize}px ${SERIF}`;
+        ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        const spaceW = ctx.measureText(' ').width + 4;
+        const widths = words.map((w) => ctx.measureText(w.text).width);
+        const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * (words.length - 1);
+        let x = W / 2 - totalW / 2;
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const spoken = smooth((t - w.s + 0.06) / 0.18);
+          const a = lineAlpha * (0.28 + 0.72 * spoken);
+          if (w.gold && spoken > 0.14) {
+            ctx.shadowColor = `rgba(248, 184, 98, ${0.80 * a})`; ctx.shadowBlur = 24;
+            ctx.fillStyle = `rgba(250, 202, 126, ${a})`;
+          } else {
+            ctx.shadowColor = `rgba(6, 9, 16, ${0.88 * a})`; ctx.shadowBlur = 14;
+            ctx.fillStyle = `rgba(244, 238, 226, ${a})`;
+          }
+          ctx.fillText(w.text, x, y);
+          x += widths[i] + spaceW;
+        }
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT I (0.00s – 6.25s): Boy Silhouette Studying Late at Night
+      // Diegetic Watermark #1: Printed "A V S" on notebook margin
+      // ============================================================
+      function drawStudyScene(t, alpha) {
+        if (alpha <= 0.005) return;
+        ctx.save(); ctx.globalAlpha = alpha;
+
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#040710'); bg.addColorStop(0.55, '#0b1322'); bg.addColorStop(1, '#05060a');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+        // Rainy midnight window
+        const wx = 140, wy = 180, ww = 800, wh = 680;
+        const winG = ctx.createRadialGradient(wx + ww * 0.5, wy + wh * 0.4, 30, wx + ww * 0.5, wy + wh * 0.4, 500);
+        winG.addColorStop(0, 'rgba(110, 146, 202, 0.28)'); winG.addColorStop(1, 'rgba(10, 16, 28, 0.04)');
+        ctx.fillStyle = winG; ctx.fillRect(wx, wy, ww, wh);
+        ctx.save(); ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+        for (const r of RAIN) {
+          const ry = ((r.y + t * r.speed) % (wh + 160)) + wy - 80;
+          ctx.strokeStyle = `rgba(190, 214, 246, ${r.alpha})`; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(r.x, ry); ctx.lineTo(r.x - 10, ry + r.len); ctx.stroke();
+        }
+        ctx.restore();
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 18; ctx.strokeRect(wx, wy, ww, wh);
+        ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.moveTo(W / 2, wy); ctx.lineTo(W / 2, wy + wh);
+        ctx.moveTo(wx, wy + 340); ctx.lineTo(wx + ww, wy + 340); ctx.stroke();
+
+        // Warm wood-grain study desk
+        const deskY = 895;
+        const deskG = ctx.createLinearGradient(0, deskY, 0, H);
+        deskG.addColorStop(0, '#241a14'); deskG.addColorStop(0.28, '#140f0c'); deskG.addColorStop(1, '#050406');
+        ctx.fillStyle = deskG; ctx.fillRect(0, deskY, W, H - deskY);
+        ctx.strokeStyle = 'rgba(255, 205, 138, 0.06)'; ctx.lineWidth = 2;
+        for (let gy = deskY + 28; gy < deskY + 290; gy += 34) {
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.bezierCurveTo(320, gy - 6, 720, gy + 8, W, gy - 2); ctx.stroke();
+        }
+
+        // Warm tungsten desk lamp glow cone
+        const lp = 0.94 + 0.06 * Math.sin(t * 2.3);
+        const cone = ctx.createRadialGradient(285, 620, 20, 490, 980, 740);
+        cone.addColorStop(0, `rgba(255, 212, 136, ${0.48 * lp})`);
+        cone.addColorStop(0.45, `rgba(222, 148, 66, ${0.18 * lp})`);
+        cone.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = cone; ctx.fillRect(0, 310, W, 1250);
+
+        // Desk lamp silhouette (left)
+        ctx.strokeStyle = '#0d0b0c'; ctx.lineWidth = 14; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(145, 960); ctx.lineTo(192, 700); ctx.lineTo(280, 615); ctx.stroke();
+        ctx.fillStyle = '#161212';
+        ctx.beginPath(); ctx.ellipse(145, 965, 62, 16, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(222, 646); ctx.lineTo(350, 646); ctx.lineTo(316, 574); ctx.lineTo(256, 574); ctx.closePath(); ctx.fill();
+        const bulbG = ctx.createRadialGradient(286, 650, 4, 286, 650, 72);
+        bulbG.addColorStop(0, '#fff5d6'); bulbG.addColorStop(0.45, 'rgba(255, 196, 104, 0.58)'); bulbG.addColorStop(1, 'rgba(255, 196, 104, 0)');
+        ctx.fillStyle = bulbG; ctx.beginPath(); ctx.arc(286, 650, 72, 0, Math.PI * 2); ctx.fill();
+
+        // === BOY STUDYING SILHOUETTE (seamless unified body, warm amber rim-light) ===
+        const breath = Math.sin(t * 2.1) * 3.0;
+        const writeX = Math.sin(t * 4.2) * 5;
+        ctx.save();
+        ctx.shadowColor = 'rgba(255, 192, 106, 0.50)'; ctx.shadowBlur = 22;
+        ctx.fillStyle = '#090a10';
+        ctx.beginPath();
+        ctx.moveTo(785, 1050);
+        ctx.quadraticCurveTo(800, 810 + breath, 712, 712 + breath);
+        ctx.quadraticCurveTo(648, 650 + breath, 616, 668 + breath);
+        ctx.quadraticCurveTo(638, 622 + breath, 622, 578 + breath);
+        ctx.quadraticCurveTo(582, 540 + breath, 536, 566 + breath);
+        ctx.quadraticCurveTo(504, 598 + breath, 524, 652 + breath);
+        ctx.quadraticCurveTo(540, 676 + breath, 564, 684 + breath);
+        ctx.quadraticCurveTo(534, 726 + breath, 514, 812);
+        ctx.lineTo(445 + writeX, 956);
+        ctx.lineTo(494 + writeX, 968);
+        ctx.lineTo(548, 868);
+        ctx.lineTo(558, 1020);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        // Glowing open notebook right in front of the boy
+        ctx.save(); ctx.translate(455, 1015); ctx.rotate(-0.04);
+        ctx.fillStyle = 'rgba(0,0,0,0.48)'; ctx.beginPath(); ctx.roundRect(-195, -62, 390, 140, 8); ctx.fill();
+        const pageG = ctx.createLinearGradient(-185, -68, 185, 68);
+        pageG.addColorStop(0, '#eadcc2'); pageG.addColorStop(0.5, '#c9b48f'); pageG.addColorStop(1, '#e1d2b6');
+        ctx.fillStyle = pageG;
+        ctx.beginPath(); ctx.roundRect(-185, -68, 182, 128, 4); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(3, -68, 182, 128, 4); ctx.fill();
+        ctx.strokeStyle = 'rgba(92, 74, 52, 0.26)'; ctx.lineWidth = 1.4;
+        for (let r = -42; r <= 42; r += 20) {
+          ctx.beginPath(); ctx.moveTo(-165, r); ctx.lineTo(-18, r); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(18, r); ctx.lineTo(165, r); ctx.stroke();
+        }
+        // Pen moving gently on the page
+        ctx.strokeStyle = '#181416'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-30 + writeX, -10); ctx.lineTo(35 + writeX, -58); ctx.stroke();
+        // DIEGETIC WATERMARK #1: Printed softly on notebook margin
+        ctx.font = `italic 400 17px ${SERIF}`; ctx.fillStyle = 'rgba(88, 66, 40, 0.52)'; ctx.textAlign = 'center';
+        ctx.fillText('A V S', 96, 44);
+        ctx.restore();
+
+        // Steaming ceramic chai mug (right)
+        ctx.save(); ctx.translate(880, 968);
+        ctx.fillStyle = '#261d1b'; ctx.beginPath(); ctx.roundRect(-34, -40, 68, 64, 12); ctx.fill();
+        ctx.strokeStyle = '#3a2d29'; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.arc(34, -8, 17, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+        for (let k = 0; k < 3; k++) {
+          const ph = t * 1.45 + k * 2.1;
+          const x0 = -10 + k * 10;
+          ctx.strokeStyle = `rgba(232, 224, 210, ${0.15 + 0.05 * Math.sin(ph)})`;
+          ctx.lineWidth = 3; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x0, -46);
+          ctx.bezierCurveTo(x0 + Math.sin(ph) * 20, -90, x0 - Math.cos(ph * 0.8) * 22, -138, x0 + Math.sin(ph * 1.2 + 1) * 18, -190);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT II + III (5.90s – 14.968s): ONE CONTINUOUS EXAM HALL!
+      //   5.90–10.10s: Boy writing his exam under soft shaft
+      //  10.10–14.968s: Girl walks RIGHT INTO the same exam hall
+      //    from the glowing right doorway with open flowing zulfein!
+      //    Boy pauses writing & looks up toward her in stunned awe.
+      // Diegetic Watermarks:
+      //   #2: Engraved "AVS" on brass inkwell on desk
+      //   #3: Faint brass plate "AVS" on the open exam hall doorway
+      // ============================================================
+      function drawExamScene(t, alpha) {
+        if (alpha <= 0.005) return;
+        ctx.save(); ctx.globalAlpha = alpha;
+
+        // Warm golden swell when she enters the exam hall (10.0s+)
+        const enter = smooth((t - 9.95) / 1.5);
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#070c18');
+        bg.addColorStop(0.55, enter > 0.02 ? '#1a1e30' : '#162034');
+        bg.addColorStop(1, '#06070c');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+        // Soft feathered volumetric window light shaft (left side)
+        ctx.save();
+        for (let l = 0; l < 4; l++) {
+          const spread = l * 42;
+          const sg = ctx.createLinearGradient(250, 80, 620, 1220);
+          sg.addColorStop(0, `rgba(245, 214, 162, ${0.095 - l * 0.018})`);
+          sg.addColorStop(0.55, `rgba(196, 174, 138, ${0.045 - l * 0.009})`);
+          sg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.moveTo(90 - spread * 0.3, 60); ctx.lineTo(395 + spread * 0.3, 60);
+          ctx.lineTo(880 + spread, 1250); ctx.lineTo(200 - spread, 1250);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+
+        // === OPEN EXAM HALL DOORWAY (right wall — glows warm as she walks in!) ===
+        const dL = 695, dT = 275, dW = 315, dH = 685;
+        const doorGlowA = 0.22 + 0.56 * enter;
+        const dG = ctx.createRadialGradient(dL + dW * 0.5, dT + dH * 0.45, 20, dL + dW * 0.4, dT + dH * 0.45, 420);
+        dG.addColorStop(0, `rgba(255, 208, 128, ${doorGlowA})`);
+        dG.addColorStop(0.5, `rgba(220, 146, 72, ${doorGlowA * 0.36})`);
+        dG.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = dG; ctx.fillRect(dL - 260, dT - 120, dW + 320, dH + 220);
+        ctx.fillStyle = `rgba(255, 216, 148, ${0.14 + 0.22 * enter})`;
+        ctx.fillRect(dL, dT, dW, dH);
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 14;
+        ctx.strokeRect(dL, dT, dW, dH);
+        // DIEGETIC WATERMARK #3: Tiny brass room plate "AVS" above doorway
+        ctx.save();
+        ctx.fillStyle = '#2d2116'; ctx.strokeStyle = 'rgba(226, 182, 114, 0.52)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(dL + dW / 2 - 42, dT - 44, 84, 30, 4); ctx.fill(); ctx.stroke();
+        ctx.font = `500 16px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(242, 202, 134, 0.72)'; ctx.fillText('AVS', dL + dW / 2, dT - 29);
+        ctx.restore();
+
+        // Analog classroom wall clock with 12 ticks (center-left)
+        const cx = 530, cy = 372, R = 84;
+        ctx.fillStyle = 'rgba(10, 15, 26, 0.55)'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(226, 204, 168, 0.36)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+        ctx.save(); ctx.translate(cx, cy);
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2 - Math.PI / 2;
+          const major = i % 3 === 0;
+          ctx.strokeStyle = major ? 'rgba(238, 216, 176, 0.55)' : 'rgba(238, 216, 176, 0.25)';
+          ctx.lineWidth = major ? 2.6 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * (R - 16), Math.sin(ang) * (R - 16));
+          ctx.lineTo(Math.cos(ang) * (R - 6), Math.sin(ang) * (R - 6)); ctx.stroke();
+        }
+        // Clock slows almost to a stop once she walks in!
+        const tickTime = t < 10.1 ? (t - 5.9) : (4.2 + (t - 10.1) * 0.18);
+        const sec = (tickTime * Math.PI * 0.4) - Math.PI / 2;
+        ctx.strokeStyle = 'rgba(242, 224, 192, 0.65)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(-1.05) * 40, Math.sin(-1.05) * 40); ctx.stroke();
+        ctx.strokeStyle = 'rgba(242, 224, 192, 0.48)'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(-0.2) * 54, Math.sin(-0.2) * 54); ctx.stroke();
+        ctx.strokeStyle = 'rgba(246, 186, 98, 0.72)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(sec) * 62, Math.sin(sec) * 62); ctx.stroke();
+        ctx.fillStyle = '#e8c082'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Distant blurred classroom benches
+        ctx.fillStyle = 'rgba(7, 10, 18, 0.62)';
+        ctx.fillRect(40, 825, 250, 24); ctx.fillRect(58, 849, 12, 110); ctx.fillRect(265, 849, 12, 110);
+
+        // === GIRL WITH OPEN FLOWING ZULFEIN WALKING INTO THE EXAM HALL ===
+        if (enter > 0.01) {
+          const walkP = smooth((t - 10.0) / 2.2);
+          const gx = lerp(990, 775, walkP);
+          const gy = 655 + Math.sin(walkP * Math.PI * 3) * 6; // subtle graceful step bob
+          ctx.save();
+          ctx.globalAlpha = alpha * smooth((t - 9.95) / 0.55);
+          ctx.translate(gx, gy);
+
+          // Flowing open ZULFEIN streaming rightward behind her into the warm doorway light
+          ctx.save(); ctx.lineCap = 'round';
+          ctx.fillStyle = '#09060d';
+          ctx.beginPath();
+          ctx.moveTo(-4, -92);
+          ctx.quadraticCurveTo(75, -96, 155, -58 + Math.sin(t * 2.0) * 10);
+          ctx.quadraticCurveTo(215, -34, 245, -2 + Math.cos(t * 1.8) * 12);
+          ctx.quadraticCurveTo(165, -8, 115, 16);
+          ctx.quadraticCurveTo(175, 42, 225, 82 + Math.sin(t * 1.7) * 12);
+          ctx.quadraticCurveTo(118, 66, 48, 36);
+          ctx.lineTo(24, -10);
+          ctx.closePath(); ctx.fill();
+
+          for (const h of HAIR_STRANDS.slice(0, 24)) {
+            ctx.beginPath();
+            const sx = -2, sy = -88 + (h.oy + 158) * 0.58;
+            ctx.moveTo(sx, sy);
+            for (let s = 1; s <= 10; s++) {
+              const u = s / 10;
+              ctx.lineTo(
+                sx + u * (h.len * 0.56),
+                sy + u * (h.droop * 0.55) + Math.sin(u * 5.8 - t * h.speed + h.phase) * (h.amp * 0.45) * u
+              );
+            }
+            ctx.strokeStyle = h.isRim
+              ? `rgba(252, 206, 134, ${0.52 + 0.16 * Math.sin(t * 2.2 + h.phase)})`
+              : 'rgba(10, 6, 14, 0.90)';
+            ctx.lineWidth = h.isRim ? 2.0 : 4.2;
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Seamless girl walking silhouette (side-profile facing LEFT toward the boy!)
+          ctx.save();
+          ctx.shadowColor = 'rgba(255, 202, 122, 0.68)'; ctx.shadowBlur = 24;
+          ctx.fillStyle = '#09060d';
+          ctx.beginPath();
+          ctx.moveTo(-64, 305);
+          ctx.quadraticCurveTo(-52, 140, -14, 64);
+          ctx.lineTo(-10, 12);
+          ctx.quadraticCurveTo(-24, -2, -36, -8); // chin
+          ctx.quadraticCurveTo(-44, -16, -40, -24); // lips
+          ctx.quadraticCurveTo(-46, -32, -41, -40); // nose
+          ctx.lineTo(-47, -48);
+          ctx.quadraticCurveTo(-40, -72, -32, -82); // forehead
+          ctx.quadraticCurveTo(-18, -98, 2, -96); // crown
+          ctx.quadraticCurveTo(38, -96, 44, -56); // back skull
+          ctx.quadraticCurveTo(48, -14, 28, 16);
+          ctx.quadraticCurveTo(34, 46, 36, 62);
+          ctx.quadraticCurveTo(72, 132, 82, 305);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+
+          ctx.restore();
+        }
+
+        // === BOY AT EXAM DESK (stops writing & lifts gaze right as she enters!) ===
+        const lookUp = smooth((t - 10.35) / 0.85);
+        const scribble = (1 - lookUp) * Math.sin(t * 7.5) * 7;
+        ctx.save();
+        ctx.shadowColor = 'rgba(244, 210, 152, 0.48)'; ctx.shadowBlur = 24;
+        ctx.fillStyle = '#080b12';
+        ctx.beginPath();
+        ctx.moveTo(140, 1035);
+        ctx.quadraticCurveTo(155, 765, 260, 692);
+        ctx.quadraticCurveTo(300, 666, 326, 670);
+        ctx.quadraticCurveTo(296 - lookUp * 4, 622 - lookUp * 18, 316 - lookUp * 4, 572 - lookUp * 20);
+        ctx.quadraticCurveTo(356, 536 - lookUp * 20, 404, 566 - lookUp * 16);
+        ctx.quadraticCurveTo(432, 602 - lookUp * 14, 412, 650 - lookUp * 12);
+        ctx.quadraticCurveTo(392, 678 - lookUp * 10, 372, 686);
+        ctx.quadraticCurveTo(398, 725, 406, 800);
+        ctx.lineTo(496 + scribble, 948 + lookUp * 16);
+        ctx.lineTo(452 + scribble, 976 + lookUp * 12);
+        ctx.lineTo(374, 865);
+        ctx.lineTo(396, 1035);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        // Foreground wooden exam desk
+        const dy = 960;
+        const dg = ctx.createLinearGradient(0, dy, 0, H);
+        dg.addColorStop(0, '#241914'); dg.addColorStop(0.28, '#120d0a'); dg.addColorStop(1, '#040406');
+        ctx.fillStyle = dg; ctx.fillRect(0, dy, W, H - dy);
+
+        // Exam sheet + fountain pen (stops still after 10.6s!)
+        ctx.save(); ctx.translate(525, 1018); ctx.rotate(0.025);
+        ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.beginPath(); ctx.roundRect(-186, -46, 372, 120, 5); ctx.fill();
+        ctx.fillStyle = '#e2d6be'; ctx.beginPath(); ctx.roundRect(-180, -52, 360, 114, 4); ctx.fill();
+        ctx.strokeStyle = 'rgba(90, 74, 56, 0.28)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-152, -20); ctx.lineTo(152, -20); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-152, 10); ctx.lineTo(152, 10); ctx.stroke();
+        ctx.strokeStyle = '#181416'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-45 + scribble, -42); ctx.lineTo(-10 + scribble, 4); ctx.stroke();
+        ctx.restore();
+
+        // Brass inkwell with DIEGETIC WATERMARK #2: engraved "AVS"
+        ctx.save(); ctx.translate(825, 995);
+        ctx.fillStyle = '#1b1412'; ctx.beginPath(); ctx.roundRect(-40, -24, 80, 58, 8); ctx.fill();
+        const capG = ctx.createLinearGradient(-22, -46, 22, -22);
+        capG.addColorStop(0, '#e8bf78'); capG.addColorStop(1, '#7a5428');
+        ctx.fillStyle = capG; ctx.beginPath(); ctx.roundRect(-22, -44, 44, 22, 4); ctx.fill();
+        ctx.font = `500 16px ${SERIF}`; ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(236, 194, 128, 0.62)';
+        ctx.fillText('AVS', 0, 10);
+        ctx.restore();
+
+        // Floating golden dust motes swirling across the room
+        for (const d of DUST.slice(0, 38)) {
+          const dx = 140 + (d.x * 0.8) + Math.sin(t * 0.6 + d.phase) * 26;
+          const dy2 = 160 + ((d.y - t * (12 + enter * 16)) % 820 + 820) % 820;
+          const da = (0.14 + 0.16 * Math.sin(t * 2 + d.phase)) * (1 + enter * 1.1);
+          ctx.fillStyle = `rgba(255, 226, 162, ${da})`;
+          ctx.beginPath(); ctx.arc(dx, dy2, d.r * (0.65 + enter * 0.35), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawVignetteAndGrain(t) {
+        const vg = ctx.createRadialGradient(W / 2, H * 0.45, 260, W / 2, H * 0.5, 1180);
+        vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.68, 'rgba(2,3,8,0.32)'); vg.addColorStop(1, 'rgba(0,0,0,0.78)');
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+        const ox = Math.floor((t * 28) % 256); const oy = Math.floor((t * 15) % 256);
+        ctx.save(); ctx.globalAlpha = 0.28;
+        for (let x = -ox; x < W; x += 256) for (let y = -oy; y < H; y += 256) ctx.drawImage(gC, x, y);
+        ctx.restore();
+      }
+
+      function drawLyrics(t) {
+        const a1 = fadeEnv(t, 0.88, 3.16, 0.16, 0.18);
+        if (a1 > 0.005) {
+          drawWordLine([{ text: 'Kal', s: 0.92 }, { text: 'paper', s: 1.14, gold: true }, { text: 'hai', s: 1.50 }, { text: 'mera,', s: 1.64 }], t, 1255, 54, a1);
+          drawWordLine([{ text: 'kuch', s: 1.92 }, { text: 'padh', s: 2.18, gold: true }, { text: 'leta', s: 2.56 }, { text: 'hoon', s: 2.74 }, { text: 'zara', s: 2.84 }], t, 1332, 52, a1);
+        }
+        const a2 = fadeEnv(t, 3.18, 5.90, 0.16, 0.22);
+        if (a2 > 0.005) {
+          drawWordLine([{ text: 'Kuch', s: 3.22 }, { text: 'important', s: 3.62, gold: true }, { text: 'topic', s: 4.12, gold: true }, { text: 'hain,', s: 4.38 }], t, 1255, 52, a2);
+          drawWordLine([{ text: 'unhein', s: 4.54 }, { text: 'yaad', s: 4.80, gold: true }, { text: 'kar', s: 5.00 }, { text: 'leta', s: 5.36 }, { text: 'hoon', s: 5.52 }, { text: 'zara', s: 5.56 }], t, 1332, 50, a2);
+        }
+        const a3 = fadeEnv(t, 6.50, 9.46, 0.18, 0.24);
+        if (a3 > 0.005) {
+          drawWordLine([{ text: 'Yeh', s: 6.56 }, { text: 'soch', s: 6.70 }, { text: 'kar', s: 7.04 }, { text: 'gaya', s: 7.24 }, { text: 'tha', s: 7.50 }, { text: 'ki', s: 7.74 }, { text: 'main', s: 7.90 }], t, 1255, 50, a3);
+          drawWordLine([{ text: 'imtehaan', s: 8.06, gold: true }, { text: 'to', s: 8.56 }, { text: 'paas', s: 8.70, gold: true }, { text: 'karunga', s: 8.94 }], t, 1332, 52, a3);
+        }
+        const a4 = fadeEnv(t, 10.20, 12.60, 0.18, 0.22);
+        if (a4 > 0.005) {
+          drawWordLine([{ text: 'Lekin', s: 10.26 }, { text: 'woh', s: 10.64 }, { text: 'khol', s: 10.84, gold: true }, { text: 'kar', s: 11.18 }, { text: 'aa', s: 11.38 }, { text: 'gayi', s: 11.56 }], t, 1235, 53, a4, true);
+          drawWordLine([{ text: 'zulfein', s: 11.78, gold: true }, { text: 'apni...', s: 12.20, gold: true }], t, 1318, 60, a4, true);
+        }
+        const a5 = fadeEnv(t, 13.06, 14.84, 0.16, 0.30);
+        if (a5 > 0.005) {
+          drawWordLine([{ text: 'Ab', s: 13.12 }, { text: 'main', s: 13.28 }, { text: 'paper', s: 13.44 }], t, 1235, 54, a5);
+          drawWordLine([{ text: 'kya', s: 13.80 }, { text: 'khaak', s: 14.02, gold: true }, { text: 'karunga', s: 14.34 }], t, 1320, 62, a5, true);
+        }
+      }
+
+      function renderFrame(rawT) {
+        const t = clamp(Number(rawT) || 0, 0, DURATION);
+        ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H);
+        const s1 = t < 6.35 ? 1 - smooth((t - 5.85) / 0.5) : 0;
+        const s2 = smooth((t - 5.85) / 0.5);
+        if (s1 > 0.005) drawStudyScene(t, s1);
+        if (s2 > 0.005) drawExamScene(t, s2);
+        drawVignetteAndGrain(t);
+        drawLyrics(t);
+        const black = Math.max(1 - smooth(t / 0.35), smooth((t - 14.52) / 0.448));
+        if (black > 0.005) { ctx.fillStyle = `rgba(0,0,0,${black})`; ctx.fillRect(0, 0, W, H); }
+      }
+
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+      renderFrame(0);
+    })();
+  </script>
+</body>
+</html>
