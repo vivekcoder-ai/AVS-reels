@@ -91,8 +91,10 @@ def _launch_chromium(pw: Any) -> Any:
                 "args": [
                     "--no-sandbox",
                     "--disable-dev-shm-usage",
-                    "--disable-gpu",
                     "--disable-extensions",
+                    "--use-gl=angle",
+                    "--use-angle=swiftshader",
+                    "--enable-unsafe-swiftshader",
                 ],
             }
             if channel:
