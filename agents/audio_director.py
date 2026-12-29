@@ -5,10 +5,89 @@ from __future__ import annotations
 import json
 import os
 import re
+from pathlib import Path
 from typing import Any
 
 from google import genai
 from google.genai import types
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+BANNED_HASHTAGS = {
+    "#reelitfeelit",
+    "#explorepage",
+    "#explore",
+    "#viral",
+    "#viralshayari",
+    "#fyp",
+    "#trending",
+    "#reelsindia",
+    "#reels",
+}
+
+
+def _clean_caption_and_hashtags(
+    caption: str,
+    hashtags: list[Any] | None,
+    max_tags: int = 5,
+    brand_tag: str = "#AVS",
+) -> tuple[str, list[str]]:
+    """Strip inline hashtags from caption, remove spam/duplicates, and cap strictly to max_tags."""
+    # Remove any inline or trailing #hashtags Gemini might sneak into caption
+    clean_cap = re.sub(r"(?<!\w)#\w+", "", str(caption or ""))
+    # Clean leftover empty lines / extra spaces while preserving intentional line breaks
+    lines = [" ".join(ln.split()) for ln in clean_cap.splitlines()]
+    clean_cap = "\n".join(ln for ln in lines if ln).strip()
+
+    seen: set[str] = set()
+    cleaned_tags: list[str] = []
+
+    def _add(raw: str) -> None:
+        t = str(raw or "").strip()
+        if not t:
+            return
+        if not t.startswith("#"):
+            t = f"#{t}"
+        # Keep valid single hashtag token only
+        m = re.match(r"^#[A-Za-z0-9_]+", t)
+        if not m:
+            return
+        tok = m.group(0)
+        low = tok.lower()
+        if low in BANNED_HASHTAGS or low in seen:
+            return
+        seen.add(low)
+        cleaned_tags.append(tok)
+
+    # Always keep brand tag first if present in list or default
+    _add(brand_tag)
+    for item in (hashtags or []):
+        _add(str(item))
+        if len(cleaned_tags) >= max_tags:
+            break
+
+    # Safe fallback tags if Gemini returned fewer than 3 valid tags
+    if len(cleaned_tags) < 3:
+        for fb in ("#UrduShayari", "#HindiShayari", "#Shayari", "#AestheticReels"):
+            _add(fb)
+            if len(cleaned_tags) >= max_tags:
+                break
+
+    return clean_cap, cleaned_tags[:max_tags]
+
+
+def _load_learnings_context(settings: dict[str, Any], max_chars: int = 1800) -> str:
+    """Load concise competitor/audience learnings from `memory/learnings.md` if present."""
+    rel_path = (settings.get("competitor_agent") or {}).get("learnings_file", "memory/learnings.md")
+    learnings_path = BASE_DIR / rel_path
+    if not learnings_path.exists():
+        return ""
+    try:
+        text = learnings_path.read_text(encoding="utf-8").strip()
+        return text[:max_chars]
+    except OSError:
+        return ""
 
 
 def _extract_json(text: str) -> Any:
@@ -198,6 +277,12 @@ def build_reel_package_from_transcript(
         if sidecar_lyrics
         else ""
     )
+    learnings_text = _load_learnings_context(settings)
+    learnings_block = (
+        f"\nCOMPETITOR & AUDIENCE LEARNINGS (apply winning patterns as inspiration — NEVER copy verbatim):\n{learnings_text}\n"
+        if learnings_text
+        else ""
+    )
 
     prompt = f"""You are the viral growth & creative director for "{brand['name']}" (handle: "@avs_alfaaz", watermark: "{watermark}"), a 9:16 vertical reel brand for deeply emotional Hindi/Urdu shayari and qawwali.
 
@@ -207,7 +292,7 @@ Detected language: {verified_transcript.get('language')}
 Duration: {verified_transcript.get('duration_sec')} seconds
 Verified segments:
 {json.dumps(verified_transcript.get('segments', []), ensure_ascii=False, indent=2)}
-{ground_truth_block}
+{ground_truth_block}{learnings_block}
 Create a REACH-ENGINEERED 9:16 Instagram Reels + YouTube Shorts + 4:5 Carousel package optimized for DM Shares, Saves, Replays, and High-Velocity Comments:
 1. Build `lines` synced strictly to the timestamps above. For instrumental / sargam / non-lyric gaps, keep `text` as `""` (empty string) so no caption appears during non-lyric parts!
 2. Add 4 scene-by-scene `visual_cues` spanning 0:00 to {int(verified_transcript.get('duration_sec', 12))}s matching the dark AVS aesthetic (obsidian black #050507, midnight slate #0D1522, warm amber-gold #E2B86B).
@@ -217,12 +302,12 @@ Create a REACH-ENGINEERED 9:16 Instagram Reels + YouTube Shorts + 4:5 Carousel p
    - Variant 3: subtle "send this to someone" mirror hook
    Set `hook` to the strongest of the 3.
 4. Write `share_trigger` (natural Hinglish DM-send line, e.g. "Usko bhejo jo bina kahe sab samajh jaata hai...") and `save_trigger` (natural Hinglish save line).
-5. Write a tight, deeply HUMAN Hinglish `caption` (2-3 short lines max):
-   - Line 1: Emotional punch tied directly to the actual lyrics (naturally weave searchable keywords like Hindi/Urdu shayari, yaad, khamoshi, etc.)
-   - Line 2: Natural DM share trigger (NO generic bot phrases like "Rate this in the comments" or "Double tap" or "Follow for more")
-   - Line 3: Short save cue
-6. Write a high-reply `pinned_comment` in Hinglish that sparks a personal confession or memory (e.g. initials, one-word emotion, unfinished sentence) — NEVER generic like "Which word hit hardest?".
-7. Pick 5 to {min(8, int(specs['max_hashtags']))} focused niche `hashtags` starting with `#AVS` (NO oversaturated spam tags like #ReelItFeelIt, #Viral, #Explore, #FYP).
+5. Write a tight, deeply HUMAN Hinglish `caption` (2-3 short lines max) — **NO `#hashtags` inside `caption` at all**:
+   - Line 1: Poetic emotional line tied directly to the actual lyrics (mention the poet/mood if known)
+   - Line 2: Subtle atmospheric cue like "Best experienced with headphones 🎧" OR a quiet DM-share line (NEVER generic bot phrases like "Rate this 1-10", "Tag that one person", "Double tap", or "Follow for more")
+   - Line 3: Short save cue like "Save for late nights 🌙"
+6. Write a high-reply `pinned_comment` in Hinglish that sparks a personal confession or memory (e.g. initials, one-word emotion, unfinished sentence) — NEVER generic like "Which word hit hardest?" or "Rate this".
+7. Pick EXACTLY {min(5, int(specs['max_hashtags']))} unique focused niche `hashtags` starting with `#AVS` (NO duplicates, NO `#ReelItFeelIt`, `#ExplorePage`, `#Viral`, `#ViralShayari`, `#ReelsIndia`, or `#FYP`).
 8. Write `yt_title` (<= 60 chars, emotional + searchable + `#shorts`) and `yt_description` (2 lines, keyword-rich, with @avs_alfaaz).
 9. Write `carousel_slides`: EXACTLY 4 crisp 4:5 quote-card slides derived strictly from these lyrics:
    - Slide 1: cover hook (`eyebrow`: 1-2 poetic words, `text`: strongest hook, `subtext`: "Swipe slowly →")
@@ -283,6 +368,16 @@ Return ONLY valid JSON with this exact schema:
     data.setdefault("script_id", f"audio_{index:02d}")
     data["source_audio"] = verified_transcript["filename"]
     data["watermark"] = watermark
+    # Enforce clean caption (no inline hashtags) + strictly 5 unique non-spam tags
+    max_tags = min(5, int(specs.get("max_hashtags", 5)))
+    clean_cap, clean_tags = _clean_caption_and_hashtags(
+        str(data.get("caption", "")),
+        data.get("hashtags") if isinstance(data.get("hashtags"), list) else [],
+        max_tags=max_tags,
+        brand_tag="#AVS",
+    )
+    data["caption"] = clean_cap
+    data["hashtags"] = clean_tags
     data["gemini_verified"] = bool(verified_transcript.get("gemini_verified", True))
     data["verification_notes"] = verified_transcript.get("verification_notes", "")
     data["research_source"] = "groq_whisper+gemini_verified"

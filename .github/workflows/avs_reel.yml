@@ -2,8 +2,9 @@ name: AVS Reel Batch Pipeline
 
 on:
   schedule:
-    - cron: '20 0 * * *'   # ~5:50 AM IST -> posts around 6:00 AM IST
-    - cron: '20 12 * * *'  # ~5:50 PM IST -> posts around 6:00 PM IST
+    # 1 reel/day during proven @avs_alfaaz viral window (6:15 PM IST start -> publishes ~6:20-6:30 PM IST)
+    # Historical top reels: 12,663 @ 18:47 IST, 1,344 @ 18:20 IST, 1,237 @ 18:41 IST
+    - cron: '45 12 * * *'
   workflow_dispatch:
     inputs:
       fps:
@@ -162,8 +163,34 @@ jobs:
                   scripts = data.get("scripts") or []
                   if scripts:
                       s = scripts[0]
-                      cap = str(s.get("caption", "")).strip()
-                      tags = " ".join(str(t).strip() for t in (s.get("hashtags") or []) if str(t).strip())
+                      raw_cap = str(s.get("caption", "")).strip()
+                      # Strip any inline #hashtags from caption to prevent duplicate tags
+                      clean_lines = [" ".join(ln.split()) for ln in re.sub(r"(?<!\w)#\w+", "", raw_cap).splitlines()]
+                      cap = "\n".join(ln for ln in clean_lines if ln).strip()
+                      banned = {
+                          "#reelitfeelit", "#explorepage", "#explore", "#viral",
+                          "#viralshayari", "#fyp", "#trending", "#reelsindia", "#reels",
+                      }
+                      seen_tags = set()
+                      clean_tags = []
+                      for raw_t in (s.get("hashtags") or []):
+                          tok = str(raw_t).strip()
+                          if not tok:
+                              continue
+                          if not tok.startswith("#"):
+                              tok = f"#{tok}"
+                          m = re.match(r"^#[A-Za-z0-9_]+", tok)
+                          if not m:
+                              continue
+                          tok = m.group(0)
+                          low = tok.lower()
+                          if low in banned or low in seen_tags:
+                              continue
+                          seen_tags.add(low)
+                          clean_tags.append(tok)
+                          if len(clean_tags) >= 5:
+                              break
+                      tags = " ".join(clean_tags)
                       caption_text = f"{cap}\n\n{tags}".strip() if tags else cap
                       pinned_comment = str(s.get("pinned_comment", "")).strip()
                       yt_title = str(s.get("yt_title", s.get("title", ""))).strip()

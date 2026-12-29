@@ -15,7 +15,7 @@
     "max_line_chars": 38,
     "max_hook_chars": 42,
     "max_lines_per_script": 10,
-    "max_hashtags": 8
+    "max_hashtags": 5
   },
   "render": {
     "preset": "medium",
