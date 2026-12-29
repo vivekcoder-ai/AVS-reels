@@ -166,6 +166,7 @@ def render_html_scene(
     target_lufs: float = -14.0,
     generate_cover: bool = True,
     cover_output_path: Path | None = None,
+    render_meta: dict[str, Any] | None = None,
 ) -> Path:
     """Render `scenes/<name>.html` synced to `audio_bank/<name>.mp3|.wav` -> `output/<name>.mp4`.
 
@@ -422,10 +423,22 @@ def render_html_scene(
 
     if generate_cover and best_cover_bytes:
         cover_path.write_bytes(best_cover_bytes)
+        cover_offset_ms = int(round(max(0.0, min(best_cover_t, max(0.0, duration_sec - 0.05))) * 1000))
+        if render_meta is not None:
+            render_meta["cover_offset_ms"] = cover_offset_ms
+            render_meta["cover_time_sec"] = round(best_cover_t, 3)
+            render_meta["cover_score"] = round(best_cover_score, 3)
         print(
-            f"[AVS][Cover] Saved {cover_path.name} (best frame at t={best_cover_t:.2f}s, score={best_cover_score:.2f})",
+            f"[AVS][Cover] Saved {cover_path.name} (best frame at t={best_cover_t:.2f}s / "
+            f"{cover_offset_ms}ms, score={best_cover_score:.2f})",
             flush=True,
         )
+    elif generate_cover and render_meta is not None:
+        # Ultra-dark scene fallback so Make.com still gets a valid Cover Frame timestamp (ms).
+        fallback_t = min(duration_sec * 0.35, max(0.0, duration_sec - 0.1))
+        render_meta["cover_offset_ms"] = int(round(fallback_t * 1000))
+        render_meta["cover_time_sec"] = round(fallback_t, 3)
+        render_meta["cover_score"] = 0.0
 
     print(f"[AVS][Render] Done in {time.perf_counter() - t_start:.1f}s -> {output_path}", flush=True)
     return output_path

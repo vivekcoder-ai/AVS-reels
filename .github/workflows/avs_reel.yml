@@ -144,6 +144,7 @@ jobs:
 
           # Read caption, hashtags & reach metadata from output/daily_preview.json
           caption_text = ""
+          cover_offset_ms = None
           pinned_comment = ""
           yt_title = ""
           yt_description = ""
@@ -155,6 +156,9 @@ jobs:
           if json_path.exists():
               try:
                   data = json.loads(json_path.read_text(encoding="utf-8"))
+                  raw_offset = data.get("cover_offset_ms")
+                  if raw_offset is not None:
+                      cover_offset_ms = int(round(float(raw_offset)))
                   scripts = data.get("scripts") or []
                   if scripts:
                       s = scripts[0]
@@ -180,6 +184,7 @@ jobs:
           payload = {
               "video_url": video_url,
               "caption": caption_text,
+              "cover_offset_ms": cover_offset_ms,
               "cover_url": cover_url,
               "pinned_comment": pinned_comment,
               "yt_title": yt_title,
@@ -190,7 +195,7 @@ jobs:
           }
           body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
-          print(f"Posting payload to Make.com webhook (video_url={video_url}, caption_len={len(caption_text)})...")
+          print(f"Posting payload to Make.com webhook (video_url={video_url}, caption_len={len(caption_text)}, cover_offset_ms={cover_offset_ms})...")
           req = urllib.request.Request(
               webhook_url,
               data=body,

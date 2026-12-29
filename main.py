@@ -75,6 +75,7 @@ def save_preview_markdown(
     html_path: Path,
     out_dir: Path,
     cover_path: Path | None = None,
+    cover_offset_ms: int | None = None,
     carousel_paths: list[Path] | None = None,
 ) -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -89,6 +90,7 @@ def save_preview_markdown(
         "scene_html": str(html_path),
         "output_mp4": str(mp4_path) if mp4_path else None,
         "cover_jpg": str(cover_path) if cover_path and cover_path.exists() else None,
+        "cover_offset_ms": cover_offset_ms,
         "carousel_pngs": carousel_list,
         "scripts": [pkg],
     }
@@ -100,6 +102,7 @@ def save_preview_markdown(
     )
     hooks_block = "\n".join(f"- {h}" for h in (pkg.get("hook_variants") or [pkg.get("hook", "")]) if h)
     carousel_block = "\n".join(f"- `{Path(p).name}`" for p in carousel_list) or "- (skipped)"
+    cover_ms_label = f"{cover_offset_ms} ms" if cover_offset_ms is not None else "skipped"
     md = (
         f"# AVS Reel Package — `{pkg.get('title')}`\n\n"
         f"- **Batch:** `{batch_id}`\n"
@@ -107,6 +110,7 @@ def save_preview_markdown(
         f"- **Scene HTML:** `{html_path.name}`\n"
         f"- **Rendered MP4:** `{mp4_path.name if mp4_path else 'skipped'}`\n"
         f"- **Cover JPG:** `{cover_path.name if cover_path and cover_path.exists() else 'skipped'}`\n"
+        f"- **Cover Frame Offset:** `{cover_ms_label}`\n"
         f"- **Carousel Slides:** `{len(carousel_list)}`\n"
         f"- **Gemini Verified:** `{pkg.get('gemini_verified', False)}`\n\n"
         f"## Verified Lyrics\n```text\n{lines_block}\n```\n\n"
@@ -163,6 +167,7 @@ def run_batch(
     # 2. Render mastered MP4 + auto best-frame 9:16 cover thumbnail
     mp4_path: Path | None = None
     cover_path: Path | None = None
+    render_meta: dict[str, Any] = {}
     want_cover = (not skip_cover) and bool(render_cfg.get("generate_cover", True))
     if not skip_render:
         cover_path = out_dir / f"{audio_path.stem}_cover.jpg"
@@ -184,7 +189,10 @@ def run_batch(
             target_lufs=float(render_cfg.get("target_lufs", -14.0)),
             generate_cover=want_cover,
             cover_output_path=cover_path,
+            render_meta=render_meta,
         )
+
+    cover_offset_ms = render_meta.get("cover_offset_ms")
 
     # 3. Generate 4:5 (1080x1350) quote carousel PNGs for saves/repurposing
     carousel_paths: list[Path] = []
@@ -203,6 +211,7 @@ def run_batch(
         html_path,
         out_dir,
         cover_path=cover_path if (cover_path and cover_path.exists()) else None,
+        cover_offset_ms=cover_offset_ms,
         carousel_paths=carousel_paths,
     )
     print(f"[AVS] Saved: {md_path}")
