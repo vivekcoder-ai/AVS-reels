@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kitaabon Mein Uljha Raha — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #05070e; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #05070e;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // AVS SCENE — kitaabon_mein_uljha_raha.mp3 (Exact: 11.259s)
+      // FULL-BLEED (1080x1920) CONTINUOUSLY ANIMATED WORLD
+      // Uses ONLY the minimalist character style from ref images
+      // (rounded kurta/dupatta body + warm shaded head + neat hair/beard).
+      // Environments are full-bleed living animated spaces:
+      //   0.00–8.35s  | Midnight->Dawn time-lapse study room: spinning
+      //                 wall clock, rotating fan, swaying curtain,
+      //                 flipping notebook pages, writing arm, orbiting
+      //                 math formulas, chai steam, brief her memory
+      //   7.95–11.259s| Bright sunlit classroom: swinging open door,
+      //                 girl WALKS IN step-by-step w/ flowing hair,
+      //                 boy blinks wide, drops bouncing pen, formulas
+      //                 scatter into golden sparkles!
+      // Exact Whisper word timing + silence gaps:
+      //   0.10–2.44s | Kitaabon mein uljha raha uska khayaal bhool gaya
+      //   2.92–5.34s | Kal uska deedaar bhi hoga yeh sawaal bhool gaya
+      //   5.96–8.18s | Poori raat padhai ki imtehaan ke khaatir
+      //   8.68–11.02s| Woh class mein aayi aur main saare jawaab bhool gaya
+      // ============================================================
+      const W = 1080, H = 1920, DURATION = 11.259;
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const lerpCol = (c1, c2, u) => {
+        const k = clamp(u, 0, 1);
+        return `rgb(${Math.round(lerp(c1[0], c2[0], k))},${Math.round(lerp(c1[1], c2[1], k))},${Math.round(lerp(c1[2], c2[2], k))})`;
+      };
+      const smooth = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
+      const easeOut = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const fadeEnv = (t, s, e, fin = 0.16, fout = 0.18) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+
+      const rng = mulberry32(20261230);
+      const STARS = Array.from({ length: 70 }, () => ({
+        x: rng() * W, y: rng() * 900, r: 0.8 + rng() * 2.1, phase: rng() * Math.PI * 2,
+      }));
+      const DUST = Array.from({ length: 48 }, () => ({
+        x: rng() * W, y: rng() * H, r: 1.5 + rng() * 3.8, phase: rng() * Math.PI * 2,
+        speed: 18 + rng() * 38, drift: 18 + rng() * 32,
+      }));
+      const FORMULAS = [
+        { txt: 'E = mc²', ang: 0.2, rad: 215, vy: -95, vx: -160 },
+        { txt: '∫ f(x)dx', ang: 1.4, rad: 235, vy: -120, vx: 110 },
+        { txt: 'a² + b²', ang: 2.5, rad: 220, vy: -85, vx: -130 },
+        { txt: '∑ n = ½', ang: 3.7, rad: 245, vy: -145, vx: 140 },
+        { txt: 'sin²θ', ang: 4.8, rad: 210, vy: -105, vx: -95 },
+        { txt: 'π r²', ang: 5.6, rad: 230, vy: -130, vx: 165 },
+      ];
+      const SPARKS = Array.from({ length: 42 }, () => ({
+        ox: (rng() - 0.5) * 160, oy: (rng() - 0.5) * 140,
+        vx: (rng() - 0.5) * 420, vy: -80 - rng() * 340,
+        r: 2 + rng() * 5, phase: rng() * Math.PI * 2,
+      }));
+
+      // Signature minimalist rounded-coat character (ONLY character style from ref!)
+      function drawRefCharacter({
+        x, y, scale = 1, robeTop = '#182b3e', robeBot = '#0b1018',
+        skin = '#d6a47a', skinShade = '#946a49', facing = 1,
+        bow = 0, beard = false, female = false, blink = false, wide = false,
+        armAngle = 0, showArm = false, walking = 0, hairFlow = 0, t = 0,
+      }) {
+        ctx.save();
+        ctx.translate(x, y + (walking ? Math.abs(Math.sin(walking)) * -8 : 0));
+        ctx.scale(scale * facing, scale);
+
+        // Soft floor contact shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.beginPath(); ctx.ellipse(0, 8, 52, 14, 0, 0, Math.PI * 2); ctx.fill();
+
+        // Subtle animated legs/feet during walking
+        if (walking) {
+          const swing = Math.sin(walking) * 20;
+          ctx.fillStyle = '#0d0c10';
+          ctx.beginPath(); ctx.roundRect(-24 + swing * 0.5, -26, 18, 34, 6); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(6 - swing * 0.5, -26, 18, 34, 6); ctx.fill();
+        }
+
+        // Flowing open hair behind head for female character
+        if (female) {
+          ctx.save(); ctx.lineCap = 'round';
+          ctx.fillStyle = '#120e12';
+          ctx.beginPath();
+          ctx.moveTo(-2, -310);
+          ctx.quadraticCurveTo(-82 - hairFlow * 34, -278, -112 - hairFlow * 68, -172 + Math.sin(t * 4.5) * 14);
+          ctx.quadraticCurveTo(-68 - hairFlow * 26, -182, -46, -135);
+          ctx.lineTo(-10, -240); ctx.closePath(); ctx.fill();
+          // Golden rim highlights on moving hair strands
+          for (let i = 0; i < 6; i++) {
+            const sy = -296 + i * 24;
+            ctx.strokeStyle = 'rgba(255, 206, 134, 0.45)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-18, sy);
+            ctx.quadraticCurveTo(
+              -72 - hairFlow * 24, sy + 18 + Math.sin(t * 5 + i) * 10,
+              -108 - hairFlow * 58, sy + 42 + Math.cos(t * 4.2 + i) * 14
+            );
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Tall rounded coat / kurta / dupatta body
+        const bG = ctx.createLinearGradient(0, -240, 0, 0);
+        bG.addColorStop(0, robeTop); bG.addColorStop(0.75, robeBot); bG.addColorStop(1, '#090b10');
+        ctx.fillStyle = bG;
+        if (female) {
+          ctx.beginPath();
+          ctx.moveTo(-58, walking ? -14 : 0);
+          ctx.quadraticCurveTo(-48, -148, -32, -214);
+          ctx.quadraticCurveTo(0, -246, 32, -214);
+          ctx.quadraticCurveTo(50, -148, 58, walking ? -14 : 0);
+          ctx.closePath(); ctx.fill();
+          // Flowing dupatta scarf tip
+          ctx.strokeStyle = 'rgba(232, 162, 132, 0.65)';
+          ctx.lineWidth = 10; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(22, -206);
+          ctx.quadraticCurveTo(-24 - hairFlow * 16, -155, -72 - hairFlow * 44, -108 + Math.sin(t * 4) * 12);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(-50, 0); ctx.lineTo(-50, -182);
+          ctx.quadraticCurveTo(-50, -238, 0, -238);
+          ctx.quadraticCurveTo(50, -238, 50, -182);
+          ctx.lineTo(50, 0); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(6, 9, 14, 0.58)';
+          ctx.beginPath(); ctx.moveTo(-14, -235); ctx.lineTo(14, -235); ctx.lineTo(0, -170); ctx.closePath(); ctx.fill();
+        }
+
+        // Articulated writing / resting arm
+        if (showArm) {
+          ctx.save();
+          ctx.translate(22, -198);
+          ctx.rotate(armAngle);
+          ctx.strokeStyle = robeTop; ctx.lineWidth = 22; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(78, 36); ctx.stroke();
+          ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(82, 38, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        // Neck & expressive head
+        ctx.save();
+        ctx.translate(0, -238); ctx.rotate(bow);
+        ctx.fillStyle = skinShade; ctx.fillRect(-13, -18, 26, 26);
+
+        const hG = ctx.createRadialGradient(14, -52, 6, 0, -48, 44);
+        hG.addColorStop(0, skin); hG.addColorStop(1, skinShade);
+        ctx.fillStyle = hG; ctx.beginPath(); ctx.arc(0, -48, 38, 0, Math.PI * 2); ctx.fill();
+
+        if (female) {
+          ctx.fillStyle = '#120e12';
+          ctx.beginPath(); ctx.arc(-6, -56, 40, Math.PI * 0.68, Math.PI * 1.92); ctx.closePath(); ctx.fill();
+        } else {
+          ctx.fillStyle = '#141010';
+          ctx.beginPath(); ctx.arc(-2, -56, 39, Math.PI * 0.92, Math.PI * 2.02); ctx.closePath(); ctx.fill();
+          if (beard) {
+            ctx.fillStyle = 'rgba(36, 24, 18, 0.72)';
+            ctx.beginPath(); ctx.arc(6, -38, 31, Math.PI * 0.12, Math.PI * 0.88); ctx.closePath(); ctx.fill();
+          }
+        }
+
+        // Expressive animated eyes (blinking / stunned wide open!)
+        if (blink) {
+          ctx.strokeStyle = '#140f0c'; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(11, -50); ctx.lineTo(25, -50); ctx.stroke();
+        } else if (wide) {
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(18, -50, 7.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#141010'; ctx.beginPath(); ctx.arc(20, -50, 3.8, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#141010'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(18, -58, 8, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#16110f'; ctx.beginPath(); ctx.arc(18, -50, 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.beginPath(); ctx.arc(19.5, -51.5, 1.4, 0, Math.PI * 2); ctx.fill();
+        }
+        // Subtle cute blush & smile on female, tiny stunned O on boy!
+        if (female) {
+          ctx.fillStyle = 'rgba(218, 120, 110, 0.35)';
+          ctx.beginPath(); ctx.ellipse(22, -40, 6, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#62382c'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(16, -34, 7, Math.PI * 0.12, Math.PI * 0.82); ctx.stroke();
+        } else if (wide) {
+          ctx.fillStyle = '#4e2d24'; ctx.beginPath(); ctx.ellipse(18, -32, 4.2, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // Word-exact Whisper caption bar (Reels Safe Zone — clean contrast!)
+      function drawWordLine(words, t, y, fontSize, lineAlpha, italic = false, darkBg = true) {
+        if (lineAlpha <= 0.005) return;
+        ctx.save();
+        ctx.font = `${italic ? 'italic ' : ''}500 ${fontSize}px ${SERIF}`;
+        ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        const spaceW = ctx.measureText(' ').width + 5;
+        const widths = words.map((w) => ctx.measureText(w.text).width);
+        const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * (words.length - 1);
+        let x = W / 2 - totalW / 2;
+
+        // Soft translucent pill backdrop for crisp readability in BOTH night & morning classroom!
+        ctx.fillStyle = darkBg ? `rgba(6, 9, 18, ${0.42 * lineAlpha})` : `rgba(18, 12, 8, ${0.52 * lineAlpha})`;
+        ctx.beginPath(); ctx.roundRect(x - 24, y - fontSize * 0.68, totalW + 48, fontSize * 1.36, 16); ctx.fill();
+
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const spoken = smooth((t - w.s + 0.05) / 0.16);
+          const a = lineAlpha * (0.34 + 0.66 * spoken);
+          if (w.gold && spoken > 0.12) {
+            ctx.shadowColor = `rgba(255, 196, 102, ${0.85 * a})`; ctx.shadowBlur = 18;
+            ctx.fillStyle = `rgba(255, 212, 132, ${a})`;
+          } else {
+            ctx.shadowColor = `rgba(0,0,0,${0.75 * a})`; ctx.shadowBlur = 10;
+            ctx.fillStyle = `rgba(250, 246, 238, ${a})`;
+          }
+          ctx.fillText(w.text, x, y);
+          x += widths[i] + spaceW;
+        }
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT I (0.00s – 8.35s): FULL-BLEED ANIMATED STUDY BEDROOM
+      // Sky transitions Midnight -> Golden Dawn in real time!
+      // Clock spins, fan rotates, curtain sways, pages flip, arm writes!
+      // ============================================================
+      function drawStudyWorld(t, alpha) {
+        if (alpha <= 0.005) return;
+        const dawn = smooth((t - 4.2) / 3.9); // 0 = midnight, 1 = golden morning!
+        ctx.save(); ctx.globalAlpha = alpha;
+
+        // Subtle continuous camera push-in
+        const z = 1.0 + 0.055 * smooth(t / 8.2);
+        ctx.translate(W / 2, H * 0.48); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.48);
+
+        // Full-bleed bedroom walls (cool midnight slate -> warm amber sunrise wash)
+        const wallG = ctx.createLinearGradient(0, 0, 0, H);
+        wallG.addColorStop(0, lerpCol([12, 18, 34], [46, 40, 56], dawn));
+        wallG.addColorStop(0.62, lerpCol([20, 28, 48], [88, 66, 62], dawn));
+        wallG.addColorStop(1, '#110d0c');
+        ctx.fillStyle = wallG; ctx.fillRect(0, 0, W, H);
+
+        // Full-height arched window showing live midnight->sunrise sky
+        const wx = 190, wy = 240, ww = 700, wh = 660;
+        const skyG = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+        skyG.addColorStop(0, lerpCol([4, 9, 24], [64, 88, 138], dawn));
+        skyG.addColorStop(0.65, lerpCol([14, 28, 56], [232, 152, 98], dawn));
+        skyG.addColorStop(1, lerpCol([22, 36, 62], [250, 206, 138], dawn));
+        ctx.fillStyle = skyG;
+        ctx.beginPath(); ctx.roundRect(wx, wy, ww, wh, [220, 220, 8, 8]); ctx.fill();
+
+        // Fading twinkling stars (disappear as dawn arrives!)
+        if (dawn < 0.85) {
+          for (const s of STARS.slice(0, 42)) {
+            const sx = wx + (s.x % ww), sy = wy + (s.y % (wh * 0.72));
+            const tw = 0.4 + 0.6 * Math.sin(t * 2.5 + s.phase);
+            ctx.fillStyle = `rgba(230,240,255,${tw * (1 - dawn)})`;
+            ctx.beginPath(); ctx.arc(sx, sy, s.r, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        // Moon sinking out as warm Sun rises inside window!
+        const moonY = lerp(420, 840, dawn);
+        ctx.fillStyle = `rgba(244,240,224,${1 - dawn * 0.85})`;
+        ctx.beginPath(); ctx.arc(360, moonY, 44, 0, Math.PI * 2); ctx.fill();
+        if (dawn > 0.25) {
+          const sunY = lerp(890, 620, smooth((dawn - 0.25) / 0.75));
+          const sunG = ctx.createRadialGradient(640, sunY, 12, 640, sunY, 190);
+          sunG.addColorStop(0, 'rgba(255,244,200,0.95)'); sunG.addColorStop(0.4, 'rgba(255,176,102,0.55)'); sunG.addColorStop(1, 'rgba(255,176,102,0)');
+          ctx.fillStyle = sunG; ctx.beginPath(); ctx.arc(640, sunY, 190, 0, Math.PI * 2); ctx.fill();
+        }
+        // Window frame bars
+        ctx.strokeStyle = '#1b1512'; ctx.lineWidth = 14;
+        ctx.beginPath(); ctx.roundRect(wx, wy, ww, wh, [220, 220, 8, 8]); ctx.stroke();
+        ctx.lineWidth = 8; ctx.beginPath();
+        ctx.moveTo(W / 2, wy); ctx.lineTo(W / 2, wy + wh);
+        ctx.moveTo(wx, wy + 340); ctx.lineTo(wx + ww, wy + 340); ctx.stroke();
+
+        // Swaying translucent window curtains (continuous breeze!)
+        const cSway = Math.sin(t * 1.8) * 18;
+        ctx.fillStyle = lerpCol([28, 34, 52], [110, 84, 72], dawn);
+        ctx.globalAlpha = alpha * 0.58;
+        ctx.beginPath();
+        ctx.moveTo(wx - 24, wy - 12); ctx.lineTo(wx + 95, wy - 12);
+        ctx.quadraticCurveTo(wx + 72 + cSway, wy + 340, wx + 128 + cSway * 1.4, wy + wh + 40);
+        ctx.lineTo(wx - 24, wy + wh + 40); ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(wx + ww + 24, wy - 12); ctx.lineTo(wx + ww - 95, wy - 12);
+        ctx.quadraticCurveTo(wx + ww - 72 - cSway, wy + 340, wx + ww - 128 - cSway * 1.4, wy + wh + 40);
+        ctx.lineTo(wx + ww + 24, wy + wh + 40); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = alpha;
+
+        // Rotating ceiling fan overhead (continuous motion!)
+        ctx.save(); ctx.translate(W / 2, 128);
+        ctx.fillStyle = '#181414'; ctx.fillRect(-5, -130, 10, 130);
+        const bladeW = 195 * Math.cos(t * 6.5);
+        ctx.fillRect(-bladeW, -6, bladeW * 2, 12);
+        ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Fast-spinning time-lapse wall clock ("Poori raat padhai ki"!)
+        const cx = 865, cy = 445, R = 64;
+        ctx.fillStyle = '#ebe4d6'; ctx.strokeStyle = '#2a2018'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const hrAng = t * 1.35 - Math.PI / 2;
+        const mnAng = t * 10.5 - Math.PI / 2;
+        ctx.strokeStyle = '#1e1612'; ctx.lineCap = 'round';
+        ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(hrAng) * 32, cy + Math.sin(hrAng) * 32); ctx.stroke();
+        ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(mnAng) * 48, cy + Math.sin(mnAng) * 48); ctx.stroke();
+
+        // Brief poetic memory bubble of HER ("uska khayaal / deedaar")!
+        const memA = Math.max(fadeEnv(t, 1.45, 2.55, 0.25, 0.35), fadeEnv(t, 3.25, 4.45, 0.25, 0.35));
+        if (memA > 0.02) {
+          ctx.save(); ctx.globalAlpha = alpha * memA * 0.85;
+          const bx = 735, by = 645;
+          const mg = ctx.createRadialGradient(bx, by, 18, bx, by, 125);
+          mg.addColorStop(0, 'rgba(255, 214, 178, 0.65)'); mg.addColorStop(1, 'rgba(255, 190, 140, 0)');
+          ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(bx, by, 125, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(bx, by, 82, 0, Math.PI * 2); ctx.clip();
+          drawRefCharacter({ x: bx, y: by + 285, scale: 0.92, robeTop: '#5b2836', robeBot: '#291118', female: true, hairFlow: 0.5, t });
+          ctx.restore();
+        }
+
+        // Orbiting floating math formulas around studying boy!
+        for (let i = 0; i < FORMULAS.length; i++) {
+          const f = FORMULAS[i];
+          const a = f.ang + t * 0.85;
+          const fx = 420 + Math.cos(a) * f.rad;
+          const fy = 865 + Math.sin(a * 1.1) * 95;
+          ctx.save();
+          ctx.font = `italic 500 28px ${SERIF}`; ctx.textAlign = 'center';
+          ctx.fillStyle = `rgba(244, 224, 182, ${0.42 + 0.2 * Math.sin(t * 2 + i)})`;
+          ctx.fillText(f.txt, fx, fy);
+          ctx.restore();
+        }
+
+        // === BOY ACTIVELY STUDYING (blinking, nodding, writing!) ===
+        const blink = (t % 2.9) > 2.78;
+        drawRefCharacter({
+          x: 420, y: 1295, scale: 1.32, robeTop: '#1d3249', robeBot: '#0a121b',
+          skin: '#d9a87e', skinShade: '#966b4a', facing: 1, beard: true,
+          bow: 0.14 + Math.sin(t * 2.6) * 0.04, blink,
+          showArm: true, armAngle: 0.16 + Math.sin(t * 8.5) * 0.08, t,
+        });
+
+        // Full-bleed wooden study desk across entire width
+        const dY = 1140;
+        const dG = ctx.createLinearGradient(0, dY, 0, H);
+        dG.addColorStop(0, '#3a271c'); dG.addColorStop(0.25, '#211610'); dG.addColorStop(1, '#0d0907');
+        ctx.fillStyle = dG; ctx.fillRect(0, dY, W, H - dY);
+
+        // Animated desk lamp with warm glowing cone
+        const cone = ctx.createRadialGradient(210, 880, 20, 420, 1180, 520);
+        cone.addColorStop(0, 'rgba(255, 214, 138, 0.36)'); cone.addColorStop(1, 'rgba(255, 214, 138, 0)');
+        ctx.fillStyle = cone; ctx.fillRect(0, 380, W, 980);
+        ctx.strokeStyle = '#141111'; ctx.lineWidth = 14; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(150, 1190); ctx.lineTo(145, 965); ctx.lineTo(220, 890); ctx.stroke();
+        ctx.fillStyle = '#241c18'; ctx.beginPath(); ctx.ellipse(150, 1190, 58, 16, 0, 0, Math.PI * 2); ctx.fill();
+        // Diegetic Watermark #1: Tiny "AVS" embossed on lamp base
+        ctx.font = `600 13px ${SERIF}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(232,196,138,0.58)';
+        ctx.fillText('AVS', 150, 1195);
+        ctx.fillStyle = '#181414';
+        ctx.beginPath(); ctx.moveTo(182, 912); ctx.lineTo(282, 912); ctx.lineTo(252, 858); ctx.lineTo(208, 858); ctx.closePath(); ctx.fill();
+
+        // Thick book stack with Diegetic Watermark #2 ("AVS" spine)
+        const books = [
+          { y: 1126, w: 175, h: 32, c: '#5d262b' },
+          { y: 1096, w: 158, h: 30, c: '#23424c', label: 'AVS' },
+          { y: 1068, w: 142, h: 28, c: '#5a4326' },
+        ];
+        for (const b of books) {
+          ctx.fillStyle = b.c; ctx.beginPath(); ctx.roundRect(760, b.y, b.w, b.h, 5); ctx.fill();
+          ctx.fillStyle = '#e6dac4'; ctx.fillRect(766, b.y + 5, b.w - 12, 5);
+          if (b.label) {
+            ctx.font = `600 14px ${SERIF}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(244,218,168,0.72)';
+            ctx.fillText(b.label, 760 + b.w / 2, b.y + 21);
+          }
+        }
+
+        // Open notebook with CONTINUOUSLY FLIPPING page animation!
+        ctx.save(); ctx.translate(545, 1175);
+        ctx.fillStyle = '#e9dcc4';
+        ctx.beginPath(); ctx.roundRect(-145, -42, 142, 84, 4); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(3, -42, 142, 84, 4); ctx.fill();
+        const flipU = (t * 0.85) % 1;
+        if (flipU > 0.65) {
+          const fu = (flipU - 0.65) / 0.35;
+          const pw = lerp(140, -140, fu);
+          ctx.fillStyle = '#f6eedc';
+          ctx.beginPath(); ctx.roundRect(Math.min(0, pw), -46 - Math.sin(fu * Math.PI) * 26, Math.abs(pw), 84, 4); ctx.fill();
+        }
+        ctx.restore();
+
+        // Steaming chai mug (right)
+        ctx.fillStyle = '#2d211c'; ctx.beginPath(); ctx.roundRect(928, 1132, 56, 56, 10); ctx.fill();
+        for (let k = 0; k < 2; k++) {
+          const ph = t * 2.2 + k * 2.5;
+          ctx.strokeStyle = 'rgba(244,236,222,0.28)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(946 + k * 18, 1126);
+          ctx.bezierCurveTo(940 + Math.sin(ph) * 18, 1080, 962 - Math.cos(ph) * 18, 1035, 952 + Math.sin(ph) * 14, 985);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT II (7.95s – 11.259s): FULL-BLEED GOLDEN MORNING CLASSROOM
+      // Door swings open -> GIRL WALKS IN w/ flowing zulfein ->
+      // Boy blinks wide, DROPS BOUNCING PEN, formulas BURST into sparkles!
+      // ============================================================
+      function drawClassroomWorld(t, alpha) {
+        if (alpha <= 0.005) return;
+        const local = Math.max(0, t - 8.2);
+        const doorOpen = smooth((t - 8.45) / 0.65);
+        const walkP = easeOut((t - 8.65) / 1.45);
+        const shocked = smooth((t - 9.40) / 0.25);
+        ctx.save(); ctx.globalAlpha = alpha;
+
+        // Subtle zoom-in toward her entrance + boy's stunned reaction
+        const z = 1.0 + 0.05 * smooth((t - 8.2) / 3.0);
+        ctx.translate(W / 2, H * 0.45); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.45);
+
+        // Warm bright sunlit classroom background
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#3e332a'); bg.addColorStop(0.55, '#594738'); bg.addColorStop(1, '#261d17');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+        // Big green chalkboard on wall + formulas + Diegetic Watermark #3 ("AVS" chalk)
+        ctx.fillStyle = '#1f3b2e'; ctx.strokeStyle = '#6c492f'; ctx.lineWidth = 18;
+        ctx.beginPath(); ctx.roundRect(75, 290, 610, 400, 8); ctx.fill(); ctx.stroke();
+        ctx.font = `italic 400 32px ${SERIF}`; ctx.fillStyle = 'rgba(235, 240, 232, 0.45)';
+        ctx.textAlign = 'left';
+        ctx.fillText('∫ x² dx = x³/3 + C', 115, 385);
+        ctx.fillText('E = mc²   |   lim → ∞', 115, 455);
+        ctx.fillText('EXAM HALL — 09:00 AM', 115, 535);
+        // Diegetic Watermark #3: Subtle chalk signature in chalkboard corner
+        ctx.font = `italic 500 24px ${SERIF}`; ctx.fillStyle = 'rgba(242, 238, 224, 0.38)';
+        ctx.fillText('— AVS', 565, 650);
+
+        // === CLASSROOM DOORWAY (right wall — physically swings open!) ===
+        const dX = 720, dY = 265, dW = 295, dH = 745;
+        // Bright sunlit hallway behind open door
+        const hallG = ctx.createRadialGradient(dX + dW / 2, dY + dH * 0.45, 20, dX + dW / 2, dY + dH * 0.45, 360);
+        hallG.addColorStop(0, '#fff2cb'); hallG.addColorStop(0.55, '#f0ba74'); hallG.addColorStop(1, '#583e2b');
+        ctx.fillStyle = hallG; ctx.fillRect(dX, dY, dW, dH);
+
+        // Golden diagonal morning sunbeams flooding room when door opens!
+        if (doorOpen > 0.02) {
+          const beam = ctx.createLinearGradient(dX, dY + 120, 120, 1380);
+          beam.addColorStop(0, `rgba(255, 232, 168, ${0.38 * doorOpen})`);
+          beam.addColorStop(0.6, `rgba(255, 206, 128, ${0.14 * doorOpen})`);
+          beam.addColorStop(1, 'rgba(255, 206, 128, 0)');
+          ctx.fillStyle = beam;
+          ctx.beginPath(); ctx.moveTo(dX, dY); ctx.lineTo(dX + dW, dY); ctx.lineTo(420, 1520); ctx.lineTo(0, 1280); ctx.closePath(); ctx.fill();
+        }
+
+        // Swinging wooden door leaf (perspective squash as it swings open!)
+        const doorWNow = dW * (1 - doorOpen * 0.86);
+        ctx.fillStyle = '#473020'; ctx.fillRect(dX + dW - doorWNow, dY, doorWNow, dH);
+        ctx.strokeStyle = '#241810'; ctx.lineWidth = 10; ctx.strokeRect(dX, dY, dW, dH);
+
+        // Background classmates quietly bent over desks (adds real classroom life!)
+        for (const sx of [165, 335, 515]) {
+          drawRefCharacter({
+            x: sx, y: 1090, scale: 0.72, robeTop: sx === 335 ? '#3b2e26' : '#253140', robeBot: '#11141a',
+            bow: 0.22, t,
+          });
+        }
+
+        // === GIRL ACTUALLY WALKS INTO THE CLASSROOM (step-by-step + flowing hair!) ===
+        if (t >= 8.55) {
+          const gx = lerp(980, 742, walkP);
+          const walkingPhase = walkP < 0.98 ? (t - 8.55) * 8.5 : 0;
+          const hairWave = walkP < 0.98 ? 1.0 : 0.45 + 0.15 * Math.sin(t * 3.0);
+          // Warm dreamy bloom halo right behind her
+          const hg = ctx.createRadialGradient(gx, 780, 20, gx, 780, 240);
+          hg.addColorStop(0, 'rgba(255, 224, 178, 0.42)'); hg.addColorStop(1, 'rgba(255, 198, 138, 0)');
+          ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(gx, 780, 240, 0, Math.PI * 2); ctx.fill();
+
+          drawRefCharacter({
+            x: gx, y: 1185, scale: 1.06, robeTop: '#6e2d3b', robeBot: '#30121a',
+            skin: '#e2b288', skinShade: '#a27452', facing: -1, female: true,
+            walking: walkingPhase, hairFlow: hairWave, t,
+          });
+        }
+
+        // === SCATTERING FORMULAS BURSTING OUT OF HIS HEAD ("saare jawaab bhool gaya"!) ===
+        for (let i = 0; i < FORMULAS.length; i++) {
+          const f = FORMULAS[i];
+          const burst = smooth((t - 9.45) / 1.45);
+          if (burst < 0.98) {
+            const fx = 285 + Math.cos(f.ang) * 145 + f.vx * burst;
+            const fy = 855 + Math.sin(f.ang) * 65 + f.vy * burst;
+            ctx.save();
+            ctx.font = `italic 600 32px ${SERIF}`; ctx.textAlign = 'center';
+            ctx.globalAlpha = alpha * (1 - burst);
+            ctx.fillStyle = '#ffdf9e';
+            ctx.fillText(f.txt, fx, fy);
+            ctx.restore();
+          }
+        }
+        // Golden scatter sparkles right when he forgets everything!
+        if (t > 9.40) {
+          const su = clamp((t - 9.40) / 1.7, 0, 1);
+          for (const sp of SPARKS) {
+            const px = 310 + sp.ox + sp.vx * su;
+            const py = 840 + sp.oy + sp.vy * su + su * su * 120;
+            ctx.fillStyle = `rgba(255, 224, 152, ${(1 - su) * 0.78})`;
+            ctx.beginPath(); ctx.arc(px, py, sp.r * (1 - su * 0.4), 0, Math.PI * 2); ctx.fill();
+          }
+        }
+
+        // === BOY AT FRONT DESK (wide-eyed stunned reaction + drops pen!) ===
+        drawRefCharacter({
+          x: 285, y: 1320, scale: 1.34, robeTop: '#1d3249', robeBot: '#0a121b',
+          skin: '#d9a87e', skinShade: '#966b4a', facing: 1, beard: true,
+          bow: lerp(0.18, -0.06, shocked), wide: shocked > 0.35,
+          showArm: true, armAngle: lerp(0.18, -0.35, shocked), t,
+        });
+
+        // Foreground classroom wooden desk
+        const fdG = ctx.createLinearGradient(0, 1175, 0, H);
+        fdG.addColorStop(0, '#5a3d28'); fdG.addColorStop(0.28, '#2b1c12'); fdG.addColorStop(1, '#100b08');
+        ctx.fillStyle = fdG; ctx.fillRect(0, 1175, W, H - 1175);
+
+        // Blank exam answer sheet
+        ctx.fillStyle = '#f2ead8';
+        ctx.beginPath(); ctx.roundRect(225, 1192, 310, 82, 4); ctx.fill();
+
+        // Physically falling, bouncing & rolling pen right when he freezes!
+        const dropT = Math.max(0, t - 9.48);
+        const penY = dropT === 0 ? 1142 : Math.min(1235, 1142 + dropT * dropT * 980) - (dropT > 0.3 && dropT < 0.55 ? Math.sin((dropT - 0.3) * 12) * 26 : 0);
+        const penX = 435 + dropT * 105;
+        const penRot = dropT === 0 ? -0.6 : -0.6 + dropT * 6.5;
+        ctx.save(); ctx.translate(penX, penY); ctx.rotate(penRot);
+        ctx.fillStyle = '#181416'; ctx.beginPath(); ctx.roundRect(-42, -5, 84, 10, 4); ctx.fill();
+        ctx.fillStyle = '#e5b25d'; ctx.beginPath(); ctx.roundRect(28, -4, 16, 8, 2); ctx.fill();
+        ctx.restore();
+
+        // Floating sunlit classroom dust motes
+        for (const d of DUST.slice(0, 32)) {
+          const dx = (d.x + Math.sin(t * 0.9 + d.phase) * d.drift) % W;
+          const dy = ((d.y - local * d.speed) % H + H) % H;
+          ctx.fillStyle = 'rgba(255, 232, 178, 0.28)';
+          ctx.beginPath(); ctx.arc(dx, dy, d.r * 0.85, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Word-exact Whisper captions (Instagram Reels Safe Zone)
+      function drawLyrics(t) {
+        // 1) 0.10–2.44s
+        const a1 = fadeEnv(t, 0.06, 2.52, 0.12, 0.18);
+        if (a1 > 0.005) {
+          drawWordLine([
+            { text: 'Kitaabon', s: 0.10, gold: true }, { text: 'mein', s: 0.64 },
+            { text: 'uljha', s: 0.74, gold: true }, { text: 'raha,', s: 1.06 },
+          ], t, 1405, 50, a1);
+          drawWordLine([
+            { text: 'uska', s: 1.30 }, { text: 'khayaal', s: 1.58, gold: true },
+            { text: 'bhool', s: 1.96 }, { text: 'gaya', s: 2.22 },
+          ], t, 1490, 52, a1, true);
+        }
+
+        // [2.44–2.92s: crisp silence — blank]
+
+        // 2) 2.92–5.34s
+        const a2 = fadeEnv(t, 2.86, 5.42, 0.14, 0.18);
+        if (a2 > 0.005) {
+          drawWordLine([
+            { text: 'Kal', s: 2.92 }, { text: 'uska', s: 3.12 },
+            { text: 'deedaar', s: 3.40, gold: true }, { text: 'bhi', s: 3.78 }, { text: 'hoga,', s: 3.94 },
+          ], t, 1405, 48, a2);
+          drawWordLine([
+            { text: 'yeh', s: 4.26 }, { text: 'sawaal', s: 4.50, gold: true },
+            { text: 'bhool', s: 4.86 }, { text: 'gaya', s: 5.12 },
+          ], t, 1490, 52, a2, true);
+        }
+
+        // [5.34–5.96s: crisp silence — blank]
+
+        // 3) 5.96–8.18s
+        const a3 = fadeEnv(t, 5.90, 8.26, 0.14, 0.18);
+        if (a3 > 0.005) {
+          drawWordLine([
+            { text: 'Poori', s: 5.96 }, { text: 'raat', s: 6.28, gold: true },
+            { text: 'padhai', s: 6.52, gold: true }, { text: 'ki', s: 6.94 },
+          ], t, 1405, 50, a3);
+          drawWordLine([
+            { text: 'imtehaan', s: 7.08, gold: true }, { text: 'ke', s: 7.62 }, { text: 'khaatir', s: 7.80 },
+          ], t, 1490, 52, a3, true);
+        }
+
+        // [8.18–8.68s: dramatic pause — blank]
+
+        // 4) 8.68–11.02s
+        const a4 = fadeEnv(t, 8.62, 11.18, 0.14, 0.25);
+        if (a4 > 0.005) {
+          drawWordLine([
+            { text: 'Woh', s: 8.68 }, { text: 'class', s: 8.84, gold: true },
+            { text: 'mein', s: 9.28 }, { text: 'aayi,', s: 9.44 }, { text: 'aur', s: 9.68 }, { text: 'main', s: 9.88 },
+          ], t, 1405, 48, a4, false, false);
+          drawWordLine([
+            { text: 'saare', s: 10.06 }, { text: 'jawaab', s: 10.32, gold: true },
+            { text: 'bhool', s: 10.64 }, { text: 'gaya', s: 10.86 },
+          ], t, 1490, 54, a4, true, false);
+        }
+      }
+
+      function renderFrame(rawT) {
+        const t = clamp(Number(rawT) || 0, 0, DURATION);
+        ctx.fillStyle = '#05070e'; ctx.fillRect(0, 0, W, H);
+
+        // Smooth continuous transition from Dawn Study Room -> Sunlit Classroom!
+        const s1 = t < 8.45 ? 1 - smooth((t - 7.95) / 0.5) : 0;
+        const s2 = smooth((t - 7.95) / 0.5);
+        if (s1 > 0.005) drawStudyWorld(t, s1);
+        if (s2 > 0.005) drawClassroomWorld(t, s2);
+
+        drawLyrics(t);
+
+        const black = Math.max(1 - smooth(t / 0.22), smooth((t - 10.95) / 0.309));
+        if (black > 0.005) { ctx.fillStyle = `rgba(0,0,0,${black})`; ctx.fillRect(0, 0, W, H); }
+      }
+
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+      renderFrame(0);
+    })();
+  </script>
+</body>
+</html>
