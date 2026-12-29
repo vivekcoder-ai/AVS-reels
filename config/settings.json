@@ -15,7 +15,20 @@
     "max_line_chars": 38,
     "max_hook_chars": 42,
     "max_lines_per_script": 10,
-    "max_hashtags": 12
+    "max_hashtags": 8
+  },
+  "render": {
+    "preset": "medium",
+    "crf": 18,
+    "maxrate": "8M",
+    "bufsize": "16M",
+    "jpeg_quality": 0.96,
+    "add_grain": true,
+    "grain_strength": 3,
+    "loudnorm": true,
+    "target_lufs": -14,
+    "generate_cover": true,
+    "generate_carousel": true
   },
   "gemini": {
     "model": "gemini-3.5-flash-lite",

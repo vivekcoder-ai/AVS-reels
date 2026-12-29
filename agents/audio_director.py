@@ -139,15 +139,30 @@ def _mock_package(transcript: dict[str, Any], index: int, watermark: str) -> dic
         "watermark": watermark,
         "gemini_verified": bool(transcript.get("gemini_verified", False)),
         "hook": first_lyric,
+        "hook_variants": [
+            first_lyric,
+            "Raat ko 2 baje yeh line alag hi chubhti hai...",
+            "Unko bhejo jo bina kahe sab samajh jaate hain.",
+        ],
+        "share_trigger": "Send this to the one person this line reminded you of.",
+        "save_trigger": "Save this for a quiet 2 AM revisit.",
         "lines": lines,
         "visual_cues": [
             {"start": "0:00", "end": "0:05", "cue": "Obsidian rings intro with warm amber glow"},
             {"start": "0:05", "end": "0:12", "cue": "Dark rain-streaked glass & subtle glowing text"},
         ],
         "visual_direction": "Dark moody 9:16 aesthetic with obsidian black, midnight slate, and warm amber-gold glow.",
-        "caption": "Jab lafz kam pad jaate hain, toh khamoshi bolti hai. Save this reel for late-night listening.",
-        "pinned_comment": "Kis line ne sabse zyada chhua? Comment karo 👇",
-        "hashtags": ["#AVS", "#HindiShayari", "#UrduShayari", "#ShayariReels", "#LateNightVibes", "#DeepPoetry", "#ReelsIndia"],
+        "caption": "Kuch log zindagi mein reh kar bhi door ho jaate hain...\nUsko bhejo jo bina kahe yeh mehsoos kar sake.\nSave for 2 AM listening.",
+        "pinned_comment": "Kis ke naam yeh line adhoori reh gayi? Sirf unke initials likho...",
+        "yt_title": "Khamoshi Mein Bhi Teri Yaad | Deep Hindi Shayari #shorts",
+        "yt_description": "Late-night Hindi/Urdu shayari by @avs_alfaaz. Save and share with someone who feels this silence.",
+        "hashtags": ["#AVS", "#HindiShayari", "#UrduShayari", "#ShayariReels", "#LateNightPoetry", "#DeepShayari", "#Alfaaz"],
+        "carousel_slides": [
+            {"eyebrow": "RAAT KE ALFAAZ", "text": first_lyric, "subtext": "Swipe slowly →"},
+            {"eyebrow": "01", "text": lines[1]["text"] if len(lines) > 1 and lines[1]["text"] else first_lyric, "subtext": ""},
+            {"eyebrow": "02", "text": lines[2]["text"] if len(lines) > 2 and lines[2]["text"] else "Kuch khamoshiyan shor se zyada bolti hain.", "subtext": ""},
+            {"eyebrow": "SAVE & SHARE", "text": "Usko bhejo jise yeh line sunni chahiye.", "subtext": "@avs_alfaaz"},
+        ],
     }
 
 
@@ -184,7 +199,7 @@ def build_reel_package_from_transcript(
         else ""
     )
 
-    prompt = f"""You are the creative director and video editor for "{brand['name']}" (watermark: "{watermark}"), a 9:16 vertical reel brand for Hindi/Urdu shayari and qawwali.
+    prompt = f"""You are the viral growth & creative director for "{brand['name']}" (handle: "@avs_alfaaz", watermark: "{watermark}"), a 9:16 vertical reel brand for deeply emotional Hindi/Urdu shayari and qawwali.
 
 Here is the GEMINI-VERIFIED timestamped audio transcript:
 Filename: {verified_transcript['filename']}
@@ -193,10 +208,27 @@ Duration: {verified_transcript.get('duration_sec')} seconds
 Verified segments:
 {json.dumps(verified_transcript.get('segments', []), ensure_ascii=False, indent=2)}
 {ground_truth_block}
-Create a complete 9:16 Instagram Reels / YouTube Shorts production package:
+Create a REACH-ENGINEERED 9:16 Instagram Reels + YouTube Shorts + 4:5 Carousel package optimized for DM Shares, Saves, Replays, and High-Velocity Comments:
 1. Build `lines` synced strictly to the timestamps above. For instrumental / sargam / non-lyric gaps, keep `text` as `""` (empty string) so no caption appears during non-lyric parts!
 2. Add 4 scene-by-scene `visual_cues` spanning 0:00 to {int(verified_transcript.get('duration_sec', 12))}s matching the dark AVS aesthetic (obsidian black #050507, midnight slate #0D1522, warm amber-gold #E2B86B).
-3. Write a punchy `hook` (<= {specs['max_hook_chars']} chars), an **audio-matched** viral Instagram/YouTube `caption` strictly tailored to these actual lyrics, a short `pinned_comment` hook tied to the exact lyrics, and up to {specs['max_hashtags']} niche `hashtags` including #AVS.
+3. Write `hook_variants`: 3 distinct scroll-stopping 0-2.5s hooks (<= {specs['max_hook_chars']} chars each):
+   - Variant 1: quiet emotional truth / curiosity gap
+   - Variant 2: late-night / 2 AM relatable POV
+   - Variant 3: subtle "send this to someone" mirror hook
+   Set `hook` to the strongest of the 3.
+4. Write `share_trigger` (natural Hinglish DM-send line, e.g. "Usko bhejo jo bina kahe sab samajh jaata hai...") and `save_trigger` (natural Hinglish save line).
+5. Write a tight, deeply HUMAN Hinglish `caption` (2-3 short lines max):
+   - Line 1: Emotional punch tied directly to the actual lyrics (naturally weave searchable keywords like Hindi/Urdu shayari, yaad, khamoshi, etc.)
+   - Line 2: Natural DM share trigger (NO generic bot phrases like "Rate this in the comments" or "Double tap" or "Follow for more")
+   - Line 3: Short save cue
+6. Write a high-reply `pinned_comment` in Hinglish that sparks a personal confession or memory (e.g. initials, one-word emotion, unfinished sentence) — NEVER generic like "Which word hit hardest?".
+7. Pick 5 to {min(8, int(specs['max_hashtags']))} focused niche `hashtags` starting with `#AVS` (NO oversaturated spam tags like #ReelItFeelIt, #Viral, #Explore, #FYP).
+8. Write `yt_title` (<= 60 chars, emotional + searchable + `#shorts`) and `yt_description` (2 lines, keyword-rich, with @avs_alfaaz).
+9. Write `carousel_slides`: EXACTLY 4 crisp 4:5 quote-card slides derived strictly from these lyrics:
+   - Slide 1: cover hook (`eyebrow`: 1-2 poetic words, `text`: strongest hook, `subtext`: "Swipe slowly →")
+   - Slide 2: opening lyric line (`eyebrow`: "01", `text`: line, `subtext`: "")
+   - Slide 3: closing/deepest lyric line (`eyebrow`: "02", `text`: line, `subtext`: "")
+   - Slide 4: share/save CTA (`eyebrow`: "SAVE & SHARE", `text`: share_trigger, `subtext`: "@avs_alfaaz")
 
 Return ONLY valid JSON with this exact schema:
 {{
@@ -209,7 +241,10 @@ Return ONLY valid JSON with this exact schema:
   "language": "Hindi/Urdu",
   "target_duration_sec": {int(verified_transcript.get('duration_sec', 12))},
   "watermark": "{watermark}",
-  "hook": "Short scroll-stopping hook",
+  "hook": "Strongest scroll-stopping hook",
+  "hook_variants": ["Hook 1", "Hook 2", "Hook 3"],
+  "share_trigger": "Natural Hinglish DM-send line",
+  "save_trigger": "Natural Hinglish save line",
   "lines": [
     {{"start": "0:00", "end": "0:04", "text": ""}},
     {{"start": "0:04", "end": "0:08", "text": "Exact verified lyric line"}}
@@ -218,9 +253,17 @@ Return ONLY valid JSON with this exact schema:
     {{"start": "0:00", "end": "0:03", "cue": "Specific dark vector scene cue"}}
   ],
   "visual_direction": "One-line overall 9:16 visual aesthetic summary",
-  "caption": "Audio-matched Instagram/YouTube caption tailored strictly to the lyrics",
-  "pinned_comment": "Short engagement-driving pinned comment hook tailored to the lyrics",
-  "hashtags": ["#AVS", "#UrduShayari"]
+  "caption": "Human 2-3 line Hinglish caption with embedded share & save trigger",
+  "pinned_comment": "Emotional Hinglish confession/memory prompt",
+  "yt_title": "Searchable emotional title #shorts",
+  "yt_description": "2-line YouTube Shorts SEO description",
+  "hashtags": ["#AVS", "#UrduShayari", "#HindiShayari", "#DeepShayari", "#ShayariReels", "#Alfaaz"],
+  "carousel_slides": [
+    {{"eyebrow": "ALFAAZ", "text": "Cover hook", "subtext": "Swipe slowly →"}},
+    {{"eyebrow": "01", "text": "First lyric line", "subtext": ""}},
+    {{"eyebrow": "02", "text": "Deepest lyric line", "subtext": ""}},
+    {{"eyebrow": "SAVE & SHARE", "text": "DM-send CTA", "subtext": "@avs_alfaaz"}}
+  ]
 }}"""
 
     client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=30000))

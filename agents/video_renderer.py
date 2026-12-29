@@ -107,32 +107,43 @@ def _launch_chromium(pw: Any) -> Any:
     )
 
 
+def _sample_canvas_stats(page: Any) -> tuple[float, float]:
+    """Return (mean_brightness, std_contrast) sampled across the canvas."""
+    try:
+        res = page.evaluate(
+            """() => {
+              const c = document.getElementById('reelCanvas') || document.getElementById('c') || document.querySelector('canvas');
+              if (!c || c.width === 0 || c.height === 0) return [-1, -1];
+              const ctx = c.getContext('2d');
+              if (!ctx) return [-1, -1];
+              const stepX = Math.max(1, Math.floor(c.width / 24));
+              const stepY = Math.max(1, Math.floor(c.height / 24));
+              const vals = [];
+              let sum = 0;
+              for (let y = 0; y < c.height; y += stepY) {
+                for (let x = 0; x < c.width; x += stepX) {
+                  const d = ctx.getImageData(x, y, 1, 1).data;
+                  const l = (d[0] + d[1] + d[2]) / 3;
+                  vals.push(l);
+                  sum += l;
+                }
+              }
+              if (!vals.length) return [0, 0];
+              const mean = sum / vals.length;
+              let vSum = 0;
+              for (const l of vals) vSum += (l - mean) * (l - mean);
+              return [mean, Math.sqrt(vSum / vals.length)];
+            }"""
+        )
+        return float(res[0]), float(res[1])
+    except Exception:
+        return -1.0, -1.0
+
+
 def _sample_canvas_brightness(page: Any) -> float:
     """Return average pixel brightness (0.0-255.0) sampled across the canvas."""
-    try:
-        return float(
-            page.evaluate(
-                """() => {
-                  const c = document.getElementById('reelCanvas') || document.getElementById('c') || document.querySelector('canvas');
-                  if (!c || c.width === 0 || c.height === 0) return -1;
-                  const ctx = c.getContext('2d');
-                  if (!ctx) return -1;
-                  const stepX = Math.max(1, Math.floor(c.width / 24));
-                  const stepY = Math.max(1, Math.floor(c.height / 24));
-                  let sum = 0, count = 0;
-                  for (let y = 0; y < c.height; y += stepY) {
-                    for (let x = 0; x < c.width; x += stepX) {
-                      const d = ctx.getImageData(x, y, 1, 1).data;
-                      sum += (d[0] + d[1] + d[2]) / 3;
-                      count++;
-                    }
-                  }
-                  return count ? sum / count : 0;
-                }"""
-            )
-        )
-    except Exception:
-        return -1.0
+    mean, _ = _sample_canvas_stats(page)
+    return mean
 
 
 def render_html_scene(
@@ -142,11 +153,28 @@ def render_html_scene(
     width: int = DEFAULT_WIDTH,
     height: int = DEFAULT_HEIGHT,
     fps: int = DEFAULT_FPS,
-    jpeg_quality: float = 0.90,
+    jpeg_quality: float = 0.96,
     max_duration: float | None = None,
     ffmpeg_bin: str | None = None,
+    preset: str = "medium",
+    crf: int = 18,
+    maxrate: str = "8M",
+    bufsize: str = "16M",
+    add_grain: bool = True,
+    grain_strength: int = 3,
+    loudnorm: bool = True,
+    target_lufs: float = -14.0,
+    generate_cover: bool = True,
+    cover_output_path: Path | None = None,
 ) -> Path:
-    """Render `scenes/<name>.html` synced to `audio_bank/<name>.mp3|.wav` -> `output/<name>.mp4`."""
+    """Render `scenes/<name>.html` synced to `audio_bank/<name>.mp3|.wav` -> `output/<name>.mp4`.
+
+    Reach-optimized defaults:
+    - High-quality H.264 (`medium` preset, CRF 18, High@4.1) + subtle anti-banding grain
+      so dark gradients/glow survive Instagram/YouTube re-encoding cleanly.
+    - EBU R128 loudness normalization (`-14 LUFS`) for consistent scroll-stopping audio.
+    - Auto best-frame 9:16 cover thumbnail (`output/<name>_cover.jpg`).
+    """
     from playwright.sync_api import sync_playwright
 
     if not html_path.exists():
@@ -172,10 +200,23 @@ def render_html_scene(
     debug_frame_t = min(2.0, duration_sec * 0.5)
     debug_frame_idx = min(total_frames - 1, max(0, int(round(debug_frame_t * fps))))
 
+    # Sample 4 dramatic mid-reel candidate frames for the Instagram cover thumbnail.
+    cover_candidates: set[int] = set()
+    if generate_cover:
+        for frac in (0.22, 0.36, 0.52, 0.68):
+            cover_candidates.add(min(total_frames - 1, max(0, int(round(duration_sec * frac * fps)))))
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     debug_png_path = output_path.parent / "debug_frame.png"
+    cover_path = cover_output_path or (output_path.parent / f"{output_path.stem}_cover.jpg")
     ff_log_file = tempfile.NamedTemporaryFile(mode="w+", prefix="avs_ff_", suffix=".log", delete=False)
     ff_log_path = Path(ff_log_file.name)
+
+    vf_parts = [
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
+    ]
+    if add_grain and grain_strength > 0:
+        vf_parts.append(f"noise=alls={int(grain_strength)}:allf=t+u")
 
     cmd = [
         ffmpeg,
@@ -193,30 +234,45 @@ def render_html_scene(
         "-i",
         str(audio_path),
         "-vf",
-        f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
+        ",".join(vf_parts),
         "-c:v",
         "libx264",
         "-preset",
-        "ultrafast",
+        str(preset),
         "-crf",
-        "22",
-        "-threads",
-        "2",
+        str(int(crf)),
+        "-profile:v",
+        "high",
+        "-level",
+        "4.1",
+        "-maxrate",
+        str(maxrate),
+        "-bufsize",
+        str(bufsize),
         "-pix_fmt",
         "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-shortest",
-        "-movflags",
-        "+faststart",
-        str(output_path),
     ]
+    if loudnorm:
+        cmd.extend(["-af", f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11"])
+    cmd.extend(
+        [
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-ar",
+            "48000",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(output_path),
+        ]
+    )
 
     print(
         f"[AVS][Render] {html_path.name} + {audio_path.name} -> {output_path.name} "
-        f"({width}x{height} @ {fps}fps, {duration_sec:.2f}s, {total_frames} frames)",
+        f"({width}x{height} @ {fps}fps, {duration_sec:.2f}s, {total_frames} frames, "
+        f"preset={preset}, crf={crf}, grain={'on' if add_grain else 'off'}, loudnorm={'on' if loudnorm else 'off'})",
         flush=True,
     )
     ff_proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=ff_log_file, stdout=subprocess.DEVNULL)
@@ -224,6 +280,9 @@ def render_html_scene(
 
     console_errors: list[str] = []
     page_errors: list[str] = []
+    best_cover_score = -1.0
+    best_cover_bytes: bytes | None = None
+    best_cover_t = 0.0
     t_loop = time.perf_counter()
 
     try:
@@ -316,6 +375,18 @@ def render_html_scene(
                             flush=True,
                         )
 
+                # Score candidate frame for the best 9:16 cover thumbnail (contrast + non-black exposure)
+                if frame_idx in cover_candidates:
+                    mean_b, std_c = _sample_canvas_stats(page)
+                    if mean_b > 4.0:
+                        # Prefer moody cinematic exposure (~25-110) with high contrast/glow detail.
+                        exposure_bonus = max(0.0, 1.0 - abs(mean_b - 48.0) / 110.0)
+                        score = std_c * (0.65 + 0.35 * exposure_bonus)
+                        if score > best_cover_score:
+                            best_cover_score = score
+                            best_cover_bytes = frame_bytes
+                            best_cover_t = t
+
                 try:
                     ff_proc.stdin.write(frame_bytes)
                 except (BrokenPipeError, OSError):
@@ -348,6 +419,13 @@ def render_html_scene(
         print(f"[AVS][Render] Total page errors encountered: {len(page_errors)}", flush=True)
     if rc != 0:
         raise RuntimeError(f"FFmpeg encode failed (exit {rc}):\n{err_tail}")
+
+    if generate_cover and best_cover_bytes:
+        cover_path.write_bytes(best_cover_bytes)
+        print(
+            f"[AVS][Cover] Saved {cover_path.name} (best frame at t={best_cover_t:.2f}s, score={best_cover_score:.2f})",
+            flush=True,
+        )
 
     print(f"[AVS][Render] Done in {time.perf_counter() - t_start:.1f}s -> {output_path}", flush=True)
     return output_path
