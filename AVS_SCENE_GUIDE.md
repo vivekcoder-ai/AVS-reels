@@ -86,6 +86,16 @@ Permanent rulebook for creating hand-crafted `scenes/<name>.html` files in the `
 
 ---
 
+## 8. Audio Link Extraction (User's Own App)
+
+- When the user shares a video/reel link instead of uploading an `.mp3`/`.wav`, call the extraction endpoint configured in **`config/.env`** (never hardcode or commit the key):
+  - `AVS_AUDIO_API_URL` — endpoint URL (Cloud Run production URL)
+  - `AVS_AUDIO_API_KEY` — live API key (gitignored in `config/.env`)
+  - Request: `POST` with header `x-api-key: <AVS_AUDIO_API_KEY>` and JSON body `{"url": "<link>", "format": "mp3"}` → returns raw `audio/mpeg` bytes.
+- Save the downloaded `.mp3` / `.wav` directly into `audio_bank/<name>.mp3` and pair it with `scenes/<name>.html`.
+
+---
+
 ## Pre-Delivery Checklist
 
 - [ ] Filename matches `audio_bank/<name>.mp3` → `scenes/<name>.html`
