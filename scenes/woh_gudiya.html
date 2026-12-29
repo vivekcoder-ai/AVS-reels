@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Woh Gudiya — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #040509; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #040509;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // AVS SCENE — woh_gudiya.mp3 (Exact Duration: 29.231s)
+      // FULL-BLEED (1080x1920), CONTINUOUSLY ANIMATED (zero CDNs).
+      // Uses minimalist rounded-coat character style ONLY; all
+      // backgrounds are full-bleed living animated environments:
+      //   0.00–12.10s | Rainy midnight toy-shop street: porcelain
+      //                 gudiya w/ open glistening eyes (₹150),
+      //                 boy longing outside -> turns to run home
+      //  11.68–18.94s | Humble room floor: boy RAISES HAMMER &
+      //                 PHYSICALLY BREAKS his clay gullak at 13.45s!
+      //                 14 shards fly, 22 brass coins bounce & spin,
+      //                 boy gathers coins excitedly into his palms
+      //  18.50–29.231s| Back at SAME rainy toy-shop: rushes back
+      //                 holding coins out -> price tag flips
+      //                 ₹150 -> ₹500 (red) -> hand drops, coins
+      //                 slip into wet puddle, tear rolls down cheek!
+      // Exact Whisper word timing + silence gaps:
+      //   1.56–4.02s  | Khuli hi reh gayi aakhir woh aankhein
+      //   6.25–8.86s  | Khuli hi reh gayi aakhir woh aankhein
+      //   9.84–11.68s | Mere aane mein deri ho gayi thi
+      //  13.14–15.68s | Main gullak tod kar wapas gaya jab
+      //  18.94–21.62s | Main gullak tod kar wapas gaya to
+      //  23.48–25.98s | Woh gudiya aur mehengi ho gayi thi
+      //  26.00–29.231s| (applause/outro fade — text blank)
+      // ============================================================
+      const W = 1080, H = 1920, DURATION = 29.231;
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
+      const easeOut = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const fadeEnv = (t, s, e, fin = 0.22, fout = 0.24) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+
+      const rng = mulberry32(202612292);
+      const RAIN = Array.from({ length: 120 }, () => ({
+        x: rng() * W, y: rng() * H, len: 55 + rng() * 115, speed: 820 + rng() * 620, alpha: 0.10 + rng() * 0.24,
+      }));
+      // 14 clay terracotta gullak shards exploding on break (t=13.45s)
+      const SHARDS = Array.from({ length: 14 }, (_, i) => {
+        const ang = (i / 14) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+        return {
+          vx: Math.cos(ang) * (180 + rng() * 260),
+          vy: -160 - rng() * 340,
+          rotV: (rng() - 0.5) * 14,
+          rx: 18 + rng() * 26, ry: 12 + rng() * 18,
+          shade: rng() > 0.5 ? '#b35334' : '#8c3c24',
+        };
+      });
+      // 22 gleaming brass coins bursting from the broken gullak!
+      const COINS = Array.from({ length: 22 }, (_, i) => ({
+        vx: (rng() - 0.5) * 560,
+        vy: -260 - rng() * 380,
+        spin: (rng() - 0.5) * 18,
+        r: 14 + rng() * 5,
+        gatherDelay: (i % 7) * 0.18,
+        heroAVS: i === 0,
+      }));
+      // Coins slipping back into puddle in Act III (24.5s+)
+      const DROP_COINS = Array.from({ length: 9 }, (_, i) => ({
+        ox: (i - 4) * 14,
+        delay: i * 0.16,
+        vx: (rng() - 0.5) * 80,
+        heroAVS: i === 0,
+      }));
+
+      // Offscreen subtle film grain
+      const gC = document.createElement('canvas'); gC.width = 256; gC.height = 256;
+      const gX = gC.getContext('2d'); const gD = gX.createImageData(256, 256);
+      const gr = mulberry32(3391);
+      for (let i = 0; i < gD.data.length; i += 4) {
+        const v = Math.floor(gr() * 255);
+        gD.data[i] = gD.data[i + 1] = gD.data[i + 2] = v; gD.data[i + 3] = 14;
+      }
+      gX.putImageData(gD, 0, 0);
+
+      // Minimalist rounded-coat character (matches user's favorite style!)
+      function drawBoy({ x, y, scale = 1, facing = 1, bow = 0, crying = false, kneel = false, armAngle = 0, hammer = false, holdingCoins = 0, walking = 0, t = 0 }) {
+        ctx.save();
+        ctx.translate(x, y + (walking ? Math.abs(Math.sin(walking)) * -8 : 0));
+        ctx.scale(scale * facing, scale);
+
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.beginPath(); ctx.ellipse(0, 6, kneel ? 68 : 52, 14, 0, 0, Math.PI * 2); ctx.fill();
+
+        if (walking) {
+          const sw = Math.sin(walking) * 20;
+          ctx.fillStyle = '#0d0c10';
+          ctx.beginPath(); ctx.roundRect(-22 + sw * 0.5, -24, 18, 32, 6); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(6 - sw * 0.5, -24, 18, 32, 6); ctx.fill();
+        }
+
+        // Dark slate-navy rounded kurta/coat body
+        const bH = kneel ? 165 : 228;
+        const bG = ctx.createLinearGradient(0, -bH, 0, 0);
+        bG.addColorStop(0, '#1f364d'); bG.addColorStop(0.75, '#0d1620'); bG.addColorStop(1, '#070a0f');
+        ctx.fillStyle = bG;
+        ctx.beginPath();
+        ctx.moveTo(-50, walking ? -12 : 0);
+        ctx.lineTo(-50, -bH + 54);
+        ctx.quadraticCurveTo(-50, -bH, 0, -bH);
+        ctx.quadraticCurveTo(50, -bH, 50, -bH + 54);
+        ctx.lineTo(50, walking ? -12 : 0);
+        ctx.closePath(); ctx.fill();
+
+        // Collar V
+        ctx.fillStyle = 'rgba(6, 9, 14, 0.58)';
+        ctx.beginPath(); ctx.moveTo(-14, -bH + 4); ctx.lineTo(14, -bH + 4); ctx.lineTo(0, -bH + 62); ctx.closePath(); ctx.fill();
+
+        // Articulated arm (swinging hammer / gathering coins / holding coins out!)
+        ctx.save();
+        ctx.translate(22, -bH + 44);
+        ctx.rotate(armAngle);
+        ctx.strokeStyle = '#1f364d'; ctx.lineWidth = 22; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(86, 20); ctx.stroke();
+        ctx.fillStyle = '#d8a67c'; ctx.beginPath(); ctx.arc(92, 22, 12, 0, Math.PI * 2); ctx.fill();
+
+        // Small wooden mallet / hammer when breaking gullak!
+        if (hammer) {
+          ctx.save(); ctx.translate(92, 22); ctx.rotate(-0.4);
+          ctx.fillStyle = '#6b4628'; ctx.fillRect(-5, -62, 10, 74);
+          ctx.fillStyle = '#403834'; ctx.beginPath(); ctx.roundRect(-24, -76, 48, 24, 5); ctx.fill();
+          ctx.restore();
+        }
+        // Gleaming brass coins cupped in palm
+        if (holdingCoins > 0.05) {
+          ctx.fillStyle = `rgba(244, 194, 96, ${holdingCoins})`;
+          for (let c = 0; c < 4; c++) {
+            ctx.beginPath(); ctx.ellipse(90 + (c - 1.5) * 7, 11 - c * 2, 10, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.restore();
+
+        // Neck & expressive head
+        ctx.save();
+        ctx.translate(0, -bH); ctx.rotate(bow);
+        ctx.fillStyle = '#926748'; ctx.fillRect(-13, -18, 26, 26);
+        const hG = ctx.createRadialGradient(14, -52, 6, 0, -48, 44);
+        hG.addColorStop(0, '#dba980'); hG.addColorStop(1, '#926748');
+        ctx.fillStyle = hG; ctx.beginPath(); ctx.arc(0, -48, 38, 0, Math.PI * 2); ctx.fill();
+        // Short dark hair cap
+        ctx.fillStyle = '#120f0e';
+        ctx.beginPath(); ctx.arc(-2, -56, 39, Math.PI * 0.92, Math.PI * 2.02); ctx.closePath(); ctx.fill();
+        // Expressive eye
+        ctx.fillStyle = '#16110f'; ctx.beginPath(); ctx.arc(18, -50, 4.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(19.5, -51.5, 1.4, 0, Math.PI * 2); ctx.fill();
+
+        if (crying) {
+          const drop = (t * 0.55) % 1;
+          ctx.fillStyle = `rgba(218, 236, 255, ${(1 - drop) * 0.9})`;
+          ctx.beginPath(); ctx.ellipse(20, -42 + drop * 34, 3.0, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // Detailed poetic porcelain doll (Gudiya) behind glass with glistening OPEN EYES!
+      function drawGudiya(x, y, scale, t, priceText, isHigher, flipP = 0) {
+        ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+
+        // Soft warm pedestal glow
+        const pg = ctx.createRadialGradient(0, -70, 12, 0, -70, 210);
+        pg.addColorStop(0, 'rgba(255, 206, 132, 0.36)'); pg.addColorStop(1, 'rgba(255, 180, 96, 0)');
+        ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(0, -70, 210, 0, Math.PI * 2); ctx.fill();
+
+        // Dark velvet dress bell
+        const dG = ctx.createLinearGradient(0, -140, 0, 0);
+        dG.addColorStop(0, '#782632'); dG.addColorStop(0.65, '#46151d'); dG.addColorStop(1, '#260b10');
+        ctx.fillStyle = dG;
+        ctx.beginPath(); ctx.moveTo(-78, 0); ctx.quadraticCurveTo(-56, -120, -24, -148);
+        ctx.lineTo(24, -148); ctx.quadraticCurveTo(56, -120, 78, 0); ctx.closePath(); ctx.fill();
+        // Lace trim hem
+        ctx.strokeStyle = 'rgba(246, 234, 218, 0.65)'; ctx.lineWidth = 4; ctx.setLineDash([8, 8]);
+        ctx.beginPath(); ctx.moveTo(-76, -6); ctx.lineTo(76, -6); ctx.stroke(); ctx.setLineDash([]);
+
+        // Dark curled hair & ribbon bow
+        ctx.fillStyle = '#181111';
+        ctx.beginPath(); ctx.arc(0, -198, 56, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#9c2c38';
+        ctx.beginPath(); ctx.ellipse(-28, -244, 18, 10, -0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(28, -244, 18, 10, 0.4, 0, Math.PI * 2); ctx.fill();
+
+        // Porcelain head
+        const hG = ctx.createRadialGradient(-10, -206, 8, 0, -196, 48);
+        hG.addColorStop(0, '#f4e8e0'); hG.addColorStop(1, '#cbb6ab');
+        ctx.fillStyle = hG; ctx.beginPath(); ctx.ellipse(0, -194, 44, 48, 0, 0, Math.PI * 2); ctx.fill();
+        // Soft rosy cheeks
+        ctx.fillStyle = 'rgba(214, 118, 112, 0.36)';
+        ctx.beginPath(); ctx.ellipse(-22, -184, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(22, -184, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+
+        // === OPEN GLISTENING GLASS EYES ("Khuli hi reh gayi aakhir woh aankhein") ===
+        const glint = 0.72 + 0.28 * Math.sin(t * 2.8);
+        for (const sx of [-16, 16]) {
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(sx, -198, 10, 11.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#19202e'; ctx.beginPath(); ctx.arc(sx, -197, 7.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#07090e'; ctx.beginPath(); ctx.arc(sx, -197, 4.0, 0, Math.PI * 2); ctx.fill();
+          // Bright glistening catchlight reflection
+          ctx.fillStyle = `rgba(255, 248, 224, ${glint})`;
+          ctx.beginPath(); ctx.arc(sx - 2.6, -200.5, 2.8, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(sx + 2.4, -194, 1.3, 0, Math.PI * 2); ctx.fill();
+        }
+        // Soft tiny painted lips
+        ctx.strokeStyle = '#9c4348'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-7, -172); ctx.quadraticCurveTo(0, -169, 7, -172); ctx.stroke();
+
+        // === SWINGING HANGING PRICE TAG (flips ₹150 -> ₹500!) ===
+        const sway = Math.sin(t * 1.9) * 0.08;
+        ctx.save();
+        ctx.translate(92, -135); ctx.rotate(sway);
+        ctx.strokeStyle = 'rgba(220, 198, 168, 0.7)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-42, 0); ctx.lineTo(0, 26); ctx.stroke();
+        const flipScaleX = Math.max(0.08, Math.abs(Math.cos(flipP * Math.PI)));
+        ctx.translate(0, 56); ctx.scale(flipScaleX, 1);
+        ctx.fillStyle = isHigher ? '#fff0ec' : '#efe5cf';
+        ctx.strokeStyle = isHigher ? '#a82828' : '#7a5d3a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(-48, -28, 96, 56, 7); ctx.fill(); ctx.stroke();
+        ctx.font = `700 28px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = isHigher ? '#b81d1d' : '#2c2016';
+        ctx.fillText(priceText, 0, 2);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // Draw falling diagonal rain streaks
+      function drawRain(t, intensity = 1) {
+        ctx.save(); ctx.lineCap = 'round';
+        for (const r of RAIN) {
+          const ry = (r.y + t * r.speed) % (H + 240) - 120;
+          const rx = (r.x - t * r.speed * 0.14 + W * 10) % (W + 200) - 100;
+          ctx.strokeStyle = `rgba(198, 220, 250, ${r.alpha * intensity})`; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - r.len * 0.14, ry + r.len); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Word-exact Whisper caption pill (clean readability on warm & cool backgrounds!)
+      function drawWordLine(words, t, y, fontSize, lineAlpha, italic = false) {
+        if (lineAlpha <= 0.005) return;
+        ctx.save();
+        ctx.font = `${italic ? 'italic ' : ''}500 ${fontSize}px ${SERIF}`;
+        ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        const spaceW = ctx.measureText(' ').width + 5;
+        const widths = words.map((w) => ctx.measureText(w.text).width);
+        const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * (words.length - 1);
+        let x = W / 2 - totalW / 2;
+
+        ctx.fillStyle = `rgba(6, 8, 14, ${0.52 * lineAlpha})`;
+        ctx.beginPath(); ctx.roundRect(x - 24, y - fontSize * 0.68, totalW + 48, fontSize * 1.36, 16); ctx.fill();
+
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const spoken = smooth((t - w.s + 0.06) / 0.18);
+          const a = lineAlpha * (0.34 + 0.66 * spoken);
+          if (w.gold && spoken > 0.12) {
+            ctx.shadowColor = `rgba(255, 198, 108, ${0.86 * a})`; ctx.shadowBlur = 18;
+            ctx.fillStyle = `rgba(255, 222, 146, ${a})`;
+          } else {
+            ctx.shadowColor = `rgba(0,0,0,${0.85 * a})`; ctx.shadowBlur = 10;
+            ctx.fillStyle = `rgba(248, 244, 236, ${a})`;
+          }
+          ctx.fillText(w.text, x, y);
+          x += widths[i] + spaceW;
+        }
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT I & ACT III: Full-Bleed Rainy Midnight Toy-Shop Street
+      // (Reused for perfect location continuity on his return!)
+      // ============================================================
+      function drawToyShopStreet(t, alpha, isReturn = false) {
+        if (alpha <= 0.01) return;
+        ctx.save(); ctx.globalAlpha = alpha;
+
+        // Deep stormy street night sky
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#040814'); sky.addColorStop(0.55, '#0b1426'); sky.addColorStop(1, '#05060b');
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+        // Warm toy-shop building facade + arched display window
+        ctx.fillStyle = '#181210'; ctx.fillRect(0, 220, W, 1100);
+        // Shop awning stripes
+        for (let ax = 0; ax < W; ax += 90) {
+          ctx.fillStyle = (ax / 90) % 2 === 0 ? '#5c1e24' : '#d6c6a8';
+          ctx.fillRect(ax, 220, 90, 68);
+        }
+
+        // Illuminated warm display glass interior
+        const winL = 120, winT = 330, winW = 840, winH = 800;
+        const dim = isReturn ? 1.0 : (t > 9.8 ? 0.55 : 1.0);
+        const wG = ctx.createRadialGradient(W / 2, 680, 40, W / 2, 680, 560);
+        wG.addColorStop(0, `rgba(255, 206, 132, ${0.42 * dim})`);
+        wG.addColorStop(0.55, `rgba(128, 76, 38, ${0.28 * dim})`);
+        wG.addColorStop(1, '#1a110c');
+        ctx.fillStyle = wG; ctx.fillRect(winL, winT, winW, winH);
+
+        // Wooden display shelf inside shop
+        ctx.fillStyle = '#2d1c13'; ctx.fillRect(winL, 960, winW, 170);
+
+        // Gudiya inside shop window + Price tag flip at 23.0s–23.6s!
+        const flipP = isReturn ? smooth((t - 22.9) / 0.7) : 0;
+        const isHigher = flipP >= 0.5;
+        const priceText = isHigher ? '₹500' : '₹150';
+        drawGudiya(580, 962, 1.38, t, priceText, isHigher, flipP);
+
+        // Subtle glass window reflection glare & mullions
+        const glare = ctx.createLinearGradient(winL, winT, winL + winW, winT + winH);
+        glare.addColorStop(0, 'rgba(200, 224, 255, 0.14)');
+        glare.addColorStop(0.45, 'rgba(255, 255, 255, 0.02)');
+        glare.addColorStop(1, 'rgba(200, 224, 255, 0.08)');
+        ctx.fillStyle = glare; ctx.fillRect(winL, winT, winW, winH);
+        ctx.strokeStyle = '#140f0c'; ctx.lineWidth = 18; ctx.strokeRect(winL, winT, winW, winH);
+
+        // Diegetic Watermark #1: Condensation-etched "A V S" on rainy shop glass
+        ctx.save(); ctx.font = `italic 400 32px ${SERIF}`; ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(225, 236, 252, 0.28)'; ctx.fillText('A V S', 265, 485); ctx.restore();
+
+        // Wet cobblestone street ground + glowing reflection pool
+        const stG = ctx.createLinearGradient(0, 1130, 0, H);
+        stG.addColorStop(0, '#131620'); stG.addColorStop(0.4, '#0a0c12'); stG.addColorStop(1, '#040508');
+        ctx.fillStyle = stG; ctx.fillRect(0, 1130, W, H - 1130);
+        const ref = ctx.createRadialGradient(W / 2, 1210, 30, W / 2, 1210, 460);
+        ref.addColorStop(0, 'rgba(255, 198, 118, 0.22)'); ref.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = ref; ctx.fillRect(0, 1130, W, 380);
+
+        // === BOY CHARACTER (Act I watching & turning away | Act III rushing back & heartbroken!) ===
+        if (!isReturn) {
+          const turnOut = smooth((t - 10.2) / 1.4);
+          const bx = lerp(310, 120, turnOut);
+          drawBoy({
+            x: bx, y: 1275, scale: 1.24, facing: turnOut > 0.25 ? -1 : 1,
+            bow: turnOut > 0.25 ? 0.16 : -0.04, crying: t > 8.4,
+            walking: turnOut > 0.25 ? (t - 10.2) * 9 : 0, t,
+          });
+        } else {
+          const rush = easeOut((t - 18.6) / 1.8);
+          const drop = smooth((t - 23.8) / 1.4);
+          const bx = lerp(110, 305, rush);
+          drawBoy({
+            x: bx, y: 1275, scale: 1.24, facing: 1,
+            bow: lerp(-0.04, 0.28, drop), crying: t > 23.5,
+            walking: rush < 0.96 ? (t - 18.6) * 10 : 0,
+            armAngle: lerp(-0.45, 0.85, drop),
+            holdingCoins: 1 - smooth((t - 24.1) / 1.0), t,
+          });
+
+          // Brass coins slipping helplessly into the wet rain puddle! (24.2s+)
+          if (t > 24.1) {
+            for (const c of DROP_COINS) {
+              const dt = t - 24.1 - c.delay;
+              if (dt < 0) continue;
+              const cx = 408 + c.ox + c.vx * dt;
+              const cy = Math.min(1272, 1080 + dt * dt * 680);
+              ctx.fillStyle = '#e5b254'; ctx.strokeStyle = '#6e4918'; ctx.lineWidth = 1.6;
+              ctx.beginPath(); ctx.ellipse(cx, cy, 13, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              if (c.heroAVS && cy >= 1270) {
+                ctx.font = `700 8px ${SERIF}`; ctx.textAlign = 'center'; ctx.fillStyle = '#382008';
+                ctx.fillText('AVS', cx, cy + 2.5);
+              }
+            }
+          }
+        }
+
+        // Falling street rain
+        drawRain(t, 0.95);
+        ctx.restore();
+      }
+
+      // ============================================================
+      // ACT II (11.68s – 18.94s): HUMBLE ROOM — HE BREAKS HIS GULLAK!
+      // Exact break hit at t = 13.45s ("Main gullak tod kar...")!
+      // ============================================================
+      function drawGullakRoom(t, alpha) {
+        if (alpha <= 0.01) return;
+        const breakT = Math.max(0, t - 13.45);
+        const broken = t >= 13.45;
+        ctx.save(); ctx.globalAlpha = alpha;
+
+        // Subtle impact camera shake right as hammer strikes the clay gullak!
+        if (breakT > 0 && breakT < 0.35) {
+          const mag = (1 - breakT / 0.35) * 16;
+          ctx.translate(Math.sin(breakT * 85) * mag, Math.cos(breakT * 92) * mag);
+        }
+
+        // Warm humble candle-lit room background
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#140f0c'); bg.addColorStop(0.6, '#2e1f16'); bg.addColorStop(1, '#120b08');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+        // Warm candle halo on floor
+        const cg = ctx.createRadialGradient(540, 1080, 40, 540, 1080, 580);
+        cg.addColorStop(0, 'rgba(255, 200, 120, 0.38)'); cg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = cg; ctx.fillRect(0, 450, W, 1100);
+
+        // Wooden floor plane
+        const fG = ctx.createLinearGradient(0, 1090, 0, H);
+        fG.addColorStop(0, '#442c1d'); fG.addColorStop(0.35, '#26170f'); fG.addColorStop(1, '#0e0805');
+        ctx.fillStyle = fG; ctx.fillRect(0, 1090, W, H - 1090);
+
+        // Candle / earthen diya flickering on right
+        const fl = 0.88 + 0.12 * Math.sin(t * 10);
+        ctx.fillStyle = '#4a2b18'; ctx.beginPath(); ctx.ellipse(845, 1122, 26, 10, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff3cf'; ctx.beginPath(); ctx.ellipse(845, 1102, 8, 18 * fl, 0, 0, Math.PI * 2); ctx.fill();
+
+        // === BOY KNEELING, RAISING HAMMER & BREAKING GULLAK ===
+        let armAng = 0.25;
+        let showHammer = true;
+        let coinsHeld = 0;
+        if (t < 13.0) {
+          armAng = lerp(0.15, -1.25, smooth((t - 12.1) / 0.9)); // raises mallet high!
+        } else if (t < 13.55) {
+          armAng = lerp(-1.25, 0.42, easeOut((t - 13.0) / 0.45)); // SWINGS DOWN onto gullak!
+        } else if (t < 15.2) {
+          armAng = 0.42;
+        } else {
+          showHammer = false;
+          armAng = lerp(0.42, -0.35, smooth((t - 15.2) / 1.4)); // scoops & lifts coins!
+          coinsHeld = smooth((t - 15.4) / 1.2);
+        }
+        drawBoy({
+          x: 345, y: 1215, scale: 1.42, facing: 1, kneel: true,
+          bow: broken ? 0.22 : 0.08, armAngle: armAng, hammer: showHammer, holdingCoins: coinsHeld, t,
+        });
+
+        // === TERRACOTTA CLAY GULLAK (intact before 13.45s, SHATTERED after!) ===
+        const gx = 615, gy = 1120;
+        if (!broken) {
+          // Intact warm rounded clay gullak
+          const glG = ctx.createRadialGradient(gx - 28, gy - 68, 16, gx, gy - 36, 115);
+          glG.addColorStop(0, '#cf6a42'); glG.addColorStop(0.6, '#963e22'); glG.addColorStop(1, '#4d1c0d');
+          ctx.fillStyle = glG;
+          ctx.beginPath(); ctx.ellipse(gx, gy - 36, 98, 86, 0, 0, Math.PI * 2); ctx.fill();
+          // Coin slot on top
+          ctx.fillStyle = '#1a0a05'; ctx.beginPath(); ctx.roundRect(gx - 26, gy - 110, 52, 10, 4); ctx.fill();
+          // Diegetic Watermark #2: Faintly painted "AVS" on terracotta clay
+          ctx.font = `italic 600 22px ${SERIF}`; ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(255, 224, 184, 0.48)'; ctx.fillText('AVS', gx, gy - 26);
+        } else {
+          // Flying shattering clay terracotta shards!
+          for (const sh of SHARDS) {
+            const sx = gx + sh.vx * breakT;
+            const sy = Math.min(1178, gy - 36 + sh.vy * breakT + 0.5 * 1450 * breakT * breakT);
+            ctx.save(); ctx.translate(sx, sy); ctx.rotate(sh.rotV * Math.min(breakT, 0.8));
+            ctx.fillStyle = sh.shade;
+            ctx.beginPath(); ctx.moveTo(-sh.rx, 0); ctx.lineTo(0, -sh.ry); ctx.lineTo(sh.rx, sh.ry * 0.4); ctx.lineTo(-sh.rx * 0.3, sh.ry); ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
+          // Bright impact flash right at break instant
+          if (breakT < 0.25) {
+            const flA = (1 - breakT / 0.25) * 0.72;
+            const ig = ctx.createRadialGradient(gx, gy - 45, 10, gx, gy - 45, 240);
+            ig.addColorStop(0, `rgba(255, 244, 198, ${flA})`); ig.addColorStop(1, 'rgba(255, 180, 90, 0)');
+            ctx.fillStyle = ig; ctx.beginPath(); ctx.arc(gx, gy - 45, 240, 0, Math.PI * 2); ctx.fill();
+          }
+          // 22 gleaming brass coins bursting, bouncing & scattering!
+          for (const c of COINS) {
+            const cx = gx + c.vx * Math.min(breakT, 1.3);
+            const rawY = gy - 45 + c.vy * breakT + 0.5 * 1380 * breakT * breakT;
+            const cy = Math.min(1182, rawY);
+            const gatherU = smooth((t - 15.2 - c.gatherDelay) / 1.1);
+            const fx = lerp(cx, 480, gatherU), fy = lerp(cy, 1075, gatherU);
+            if (gatherU > 0.92) continue;
+            ctx.save(); ctx.translate(fx, fy); ctx.rotate(c.spin * Math.min(breakT, 0.9));
+            ctx.fillStyle = '#f0be59'; ctx.strokeStyle = '#6e4918'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(0, 0, c.r, c.r * 0.62, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            if (c.heroAVS) {
+              ctx.font = `700 10px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillStyle = '#382008'; ctx.fillText('AVS', 0, 0.5);
+            }
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Exact Whisper-Synced Lyrics (Reels Safe Zone)
+      function drawLyrics(t) {
+        const a1 = fadeEnv(t, 1.50, 4.08, 0.16, 0.22);
+        if (a1 > 0.005) {
+          drawWordLine([{ text: 'Khuli', s: 1.56 }, { text: 'hi', s: 1.94 }, { text: 'reh', s: 2.18 }, { text: 'gayi', s: 2.52 }], t, 1410, 50, a1);
+          drawWordLine([{ text: 'aakhir', s: 2.82 }, { text: 'woh', s: 3.28 }, { text: 'aankhein', s: 3.64, gold: true }], t, 1495, 56, a1, true);
+        }
+        const a2 = fadeEnv(t, 6.20, 8.94, 0.16, 0.22);
+        if (a2 > 0.005) {
+          drawWordLine([{ text: 'Khuli', s: 6.25 }, { text: 'hi', s: 6.78 }, { text: 'reh', s: 6.94 }, { text: 'gayi', s: 7.32 }], t, 1410, 50, a2);
+          drawWordLine([{ text: 'aakhir', s: 7.66 }, { text: 'woh', s: 8.14 }, { text: 'aankhein', s: 8.40, gold: true }], t, 1495, 56, a2, true);
+        }
+        const a3 = fadeEnv(t, 9.78, 11.78, 0.16, 0.22);
+        if (a3 > 0.005) {
+          drawWordLine([{ text: 'Mere', s: 9.84 }, { text: 'aane', s: 10.16, gold: true }, { text: 'mein', s: 10.54 }], t, 1410, 52, a3);
+          drawWordLine([{ text: 'deri', s: 10.66, gold: true }, { text: 'ho', s: 11.04 }, { text: 'gayi', s: 11.24 }, { text: 'thi', s: 11.48 }], t, 1495, 54, a3, true);
+        }
+        const a4 = fadeEnv(t, 13.08, 15.76, 0.16, 0.24);
+        if (a4 > 0.005) {
+          drawWordLine([{ text: 'Main', s: 13.14 }, { text: 'gullak', s: 13.36, gold: true }, { text: 'tod', s: 13.88, gold: true }, { text: 'kar', s: 14.32 }], t, 1410, 52, a4);
+          drawWordLine([{ text: 'wapas', s: 14.52 }, { text: 'gaya', s: 15.04 }, { text: 'jab', s: 15.34 }], t, 1495, 54, a4, true);
+        }
+        const a5 = fadeEnv(t, 18.88, 21.70, 0.16, 0.26);
+        if (a5 > 0.005) {
+          drawWordLine([{ text: 'Main', s: 18.94 }, { text: 'gullak', s: 19.16, gold: true }, { text: 'tod', s: 19.74, gold: true }, { text: 'kar', s: 20.10 }], t, 1410, 52, a5);
+          drawWordLine([{ text: 'wapas', s: 20.38 }, { text: 'gaya', s: 21.02 }, { text: 'to', s: 21.32 }], t, 1495, 54, a5, true);
+        }
+        const a6 = fadeEnv(t, 23.42, 26.25, 0.18, 0.45);
+        if (a6 > 0.005) {
+          drawWordLine([{ text: 'Woh', s: 23.48 }, { text: 'gudiya', s: 23.70, gold: true }, { text: 'aur', s: 24.12 }], t, 1410, 54, a6, true);
+          drawWordLine([{ text: 'mehengi', s: 24.94, gold: true }, { text: 'ho', s: 25.42 }, { text: 'gayi', s: 25.60 }, { text: 'thi', s: 25.84 }], t, 1495, 58, a6, true);
+        }
+      }
+
+      function renderFrame(rawT) {
+        const t = clamp(Number(rawT) || 0, 0, DURATION);
+        ctx.fillStyle = '#040509'; ctx.fillRect(0, 0, W, H);
+
+        const s1 = t < 12.15 ? 1 - smooth((t - 11.65) / 0.5) : 0;
+        const s2 = smooth((t - 11.65) / 0.5) * (1 - smooth((t - 18.45) / 0.5));
+        const s3 = smooth((t - 18.45) / 0.5);
+
+        if (s1 > 0.005) drawToyShopStreet(t, s1, false);
+        if (s2 > 0.005) drawGullakRoom(t, s2);
+        if (s3 > 0.005) drawToyShopStreet(t, s3, true);
+
+        // Subtle animated film grain + radial vignette
+        const ox = Math.floor((t * 24) % 256), oy = Math.floor((t * 14) % 256);
+        ctx.save(); ctx.globalAlpha = 0.24;
+        for (let x = -ox; x < W; x += 256) for (let y = -oy; y < H; y += 256) ctx.drawImage(gC, x, y);
+        ctx.restore();
+        const vg = ctx.createRadialGradient(W / 2, H * 0.45, 260, W / 2, H * 0.5, 1180);
+        vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.7, 'rgba(2,4,10,0.30)'); vg.addColorStop(1, 'rgba(0,0,0,0.75)');
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+
+        drawLyrics(t);
+
+        const black = Math.max(1 - smooth(t / 0.45), smooth((t - 27.9) / 1.331));
+        if (black > 0.005) { ctx.fillStyle = `rgba(0,0,0,${black})`; ctx.fillRect(0, 0, W, H); }
+      }
+
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+      renderFrame(0);
+    })();
+  </script>
+</body>
+</html>
