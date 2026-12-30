@@ -51,6 +51,21 @@
     "endpoint": "https://openrouter.ai/api/v1/chat/completions"
   },
   "scenes_dir": "scenes",
+  "competitor_agent": {
+    "competitors_dir": "competitors",
+    "swipe_file": "research/swipe-file.csv",
+    "processed_file": "research/competitors_processed.json",
+    "learnings_file": "memory/learnings.md",
+    "trends_file": "memory/yt_trends.md",
+    "youtube_queries": [
+      "sad urdu shayari status shorts",
+      "mirza ghalib jaun elia shayari shorts",
+      "nusrat fateh ali khan qawwali status shorts",
+      "deep hindi poetry emotional shorts"
+    ],
+    "youtube_days_back": 30,
+    "youtube_max_results": 8
+  },
   "audio_bank": {
     "tracks_file": "audio_bank/tracks.json",
     "processed_file": "audio_bank/processed_audio.json",
