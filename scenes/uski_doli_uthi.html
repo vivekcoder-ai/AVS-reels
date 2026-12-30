@@ -1,0 +1,1148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AVS — Uski Doli Uthi</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: #050507;
+  }
+  canvas {
+    display: block;
+    width: 1080px;
+    height: 1920px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const W = 1080;
+  const H = 1920;
+  const DURATION = 23.104;
+  const MID_X = W * 0.5;
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  // ---------- Deterministic PRNG (Mulberry32) ----------
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function lerp(a, b, p) { return a + (b - a) * p; }
+  function smoothstep(a, b, x) {
+    const p = clamp((x - a) / Math.max(0.0001, b - a), 0, 1);
+    return p * p * (3 - 2 * p);
+  }
+  function fadeEnv(t, start, end, fi = 0.20, fo = 0.22) {
+    if (t < start || t > end) return 0;
+    const a = fi > 0 ? smoothstep(start, start + fi, t) : 1;
+    const b = fo > 0 ? 1 - smoothstep(end - fo, end, t) : 1;
+    return clamp(a * b, 0, 1);
+  }
+
+  // ---------- Seeded Atmospheric Elements ----------
+  const rng = mulberry32(20261230);
+  const STARS = Array.from({ length: 120 }, () => ({
+    x: rng() * W,
+    y: rng() * (H * 0.56),
+    r: 0.7 + rng() * 2.1,
+    ph: rng() * Math.PI * 2,
+    sp: 0.8 + rng() * 1.9,
+  }));
+  const LEFT_PETALS = Array.from({ length: 42 }, () => ({
+    x: rng() * (MID_X + 20),
+    y: rng() * H,
+    sz: 6 + rng() * 11,
+    spd: 55 + rng() * 95,
+    sway: 18 + rng() * 32,
+    ph: rng() * Math.PI * 2,
+    rot: rng() * Math.PI * 2,
+    rsp: (rng() - 0.5) * 1.8,
+    hue: rng() > 0.35 ? '218, 66, 86' : '244, 178, 92',
+    op: 0.42 + rng() * 0.42,
+  }));
+  const RIGHT_PETALS = Array.from({ length: 38 }, () => ({
+    x: MID_X - 10 + rng() * (MID_X + 20),
+    y: rng() * H,
+    sz: 5 + rng() * 10,
+    spd: 42 + rng() * 78,
+    sway: 14 + rng() * 26,
+    ph: rng() * Math.PI * 2,
+    rot: rng() * Math.PI * 2,
+    rsp: (rng() - 0.5) * 1.4,
+    hue: rng() > 0.3 ? '176, 194, 224' : '138, 68, 86',
+    op: 0.30 + rng() * 0.40,
+  }));
+  const BOKEH_WARM = Array.from({ length: 24 }, () => ({
+    x: rng() * (MID_X + 30),
+    y: 260 + rng() * 1300,
+    r: 18 + rng() * 58,
+    op: 0.04 + rng() * 0.11,
+    ph: rng() * Math.PI * 2,
+  }));
+  const BOKEH_COOL = Array.from({ length: 18 }, () => ({
+    x: MID_X + rng() * (MID_X - 20),
+    y: 240 + rng() * 1280,
+    r: 16 + rng() * 52,
+    op: 0.03 + rng() * 0.08,
+    ph: rng() * Math.PI * 2,
+  }));
+  const RAIN_STREAKS = Array.from({ length: 48 }, () => ({
+    x: MID_X + rng() * MID_X,
+    y: rng() * H,
+    len: 36 + rng() * 68,
+    spd: 520 + rng() * 340,
+    op: 0.08 + rng() * 0.14,
+  }));
+  const DUST_MOTES = Array.from({ length: 48 }, () => ({
+    x: rng() * W,
+    y: rng() * H,
+    r: 1.1 + rng() * 2.8,
+    vx: (rng() - 0.5) * 16,
+    vy: -14 - rng() * 26,
+    ph: rng() * Math.PI * 2,
+  }));
+
+  // ---------- Exact Whisper + RMS-Verified Lyrics (No Overlaps) ----------
+  const LINES = [
+    {
+      s: 0.00, e: 1.96,
+      l1: ['Jaun', 'Elia', 'kya', 'khoobsurat'],
+      l2: ['likhte', 'hain'],
+      w1: [0.00, 0.32, 0.58, 0.90],
+      w2: [1.54, 1.84],
+    },
+    {
+      s: 2.00, e: 4.38,
+      l1: ['Uski', 'doli', 'uthi,'],
+      l2: ['mera', 'janaza', 'utha'],
+      w1: [2.00, 2.36, 2.74],
+      w2: [3.06, 3.62, 4.08],
+    },
+    {
+      s: 4.44, e: 6.68,
+      l1: ['Phool', 'us', 'par', 'bhi', 'thay,'],
+      l2: ['phool', 'mujh', 'par', 'bhi', 'thay'],
+      w1: [4.44, 4.72, 5.10, 5.26, 5.42],
+      w2: [5.76, 5.92, 6.26, 6.38, 6.56],
+    },
+    {
+      s: 6.74, e: 9.10,
+      l1: ['Saheliyan', 'uski', 'bhi', 'thi,'],
+      l2: ['dost', 'mere', 'bhi', 'thay'],
+      w1: [6.74, 7.32, 7.68, 7.86],
+      w2: [8.24, 8.48, 8.78, 8.96],
+    },
+    {
+      s: 9.16, e: 11.48,
+      l1: ['Qazi', 'udhar', 'bhi', 'thay,'],
+      l2: ['maulvi', 'idhar', 'bhi', 'thay'],
+      w1: [9.18, 9.58, 9.94, 10.12],
+      w2: [10.56, 10.90, 11.18, 11.32],
+    },
+    {
+      s: 11.54, e: 14.12,
+      l1: ['Uska', 'husna', 'wahan,'],
+      l2: ['aur', 'hamara', 'rona', 'yahan'],
+      w1: [11.56, 11.90, 12.32],
+      w2: [12.98, 13.10, 13.44, 13.80],
+    },
+    {
+      s: 14.20, e: 16.40,
+      l1: ['Woh', 'sajkar', 'gayi,'],
+      l2: ['humein', 'sajaya', 'gaya'],
+      w1: [14.22, 14.54, 15.02],
+      w2: [15.54, 15.74, 16.16],
+    },
+    {
+      s: 16.46, e: 18.54,
+      l1: ['Woh', 'uthkar', 'gayi,'],
+      l2: ['humein', 'uthaya', 'gaya'],
+      w1: [16.46, 16.86, 17.20],
+      w2: [17.66, 17.84, 18.30],
+    },
+    {
+      s: 18.62, e: 20.06,
+      l1: ['Bas', 'farq', 'sirf', 'itna', 'tha…'],
+      l2: [],
+      w1: [18.64, 18.94, 19.26, 19.44, 19.80],
+      w2: [],
+    },
+    {
+      s: 20.12, e: 22.88,
+      l1: ['Usey', 'apnaya', 'gaya,'],
+      l2: ['aur', 'humein', 'dafnaya', 'gaya'],
+      w1: [20.12, 20.58, 21.18],
+      w2: [21.76, 21.84, 22.10, 22.62],
+    },
+  ];
+
+  // ---------- Energy Envelope Pulse (peaks near 14.5s) ----------
+  function energyPulse(t) {
+    const p1 = Math.exp(-Math.pow((t - 14.50) / 0.85, 2));
+    const p2 = Math.exp(-Math.pow((t - 12.50) / 0.90, 2)) * 0.45;
+    const p3 = Math.exp(-Math.pow((t - 21.15) / 1.10, 2)) * 0.35;
+    return clamp(p1 + p2 + p3, 0, 1.1);
+  }
+
+  // ---------- Organic Helper Primitives ----------
+  function drawCloudCluster(cx, cy, scale, alpha, tint) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const puffs = [
+      { ox: -100, oy: 12, rx: 110, ry: 44 },
+      { ox: -26, oy: -22, rx: 125, ry: 60 },
+      { ox: 64, oy: -12, rx: 115, ry: 52 },
+      { ox: 132, oy: 18, rx: 92, ry: 38 },
+      { ox: 10, oy: 24, rx: 165, ry: 42 },
+    ];
+    for (const p of puffs) {
+      const gx = cx + p.ox * scale;
+      const gy = cy + p.oy * scale;
+      const gr = Math.max(p.rx, p.ry) * scale;
+      const grad = ctx.createRadialGradient(gx, gy, gr * 0.1, gx, gy, gr);
+      grad.addColorStop(0, tint);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, p.rx * scale, p.ry * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawCurlyWisp(x, y, h, t, seed, color, alpha) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 3.2;
+    const s1 = Math.sin(t * 1.4 + seed) * 20;
+    const s2 = Math.cos(t * 1.1 + seed * 1.7) * 26;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + s1, y - h * 0.34, x - s2, y - h * 0.68, x + s1 * 0.5, y - h);
+    ctx.stroke();
+    ctx.globalAlpha = alpha * 0.45;
+    ctx.lineWidth = 8.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawFeatheredShaft(x, y, topW, botW, len, colorA, alpha) {
+    ctx.save();
+    // 3 nested feathered passes so edges melt softly into the night sky (never hard polygons)
+    for (const [wMult, aMult] of [[1.45, 0.22], [1.0, 0.36], [0.58, 0.50]]) {
+      const grad = ctx.createLinearGradient(x, y, x, y + len);
+      grad.addColorStop(0, colorA.replace('A', (alpha * aMult).toFixed(4)));
+      grad.addColorStop(0.55, colorA.replace('A', (alpha * aMult * 0.42).toFixed(4)));
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(x - (topW * wMult) * 0.5, y);
+      ctx.lineTo(x + (topW * wMult) * 0.5, y);
+      ctx.lineTo(x + (botW * wMult) * 0.5, y + len);
+      ctx.lineTo(x - (botW * wMult) * 0.5, y + len);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPetal(x, y, sz, rot, rgb, op) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.fillStyle = `rgba(${rgb}, ${op.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(0, -sz);
+    ctx.bezierCurveTo(sz * 0.95, -sz * 0.45, sz * 0.85, sz * 0.65, 0, sz);
+    ctx.bezierCurveTo(-sz * 0.85, sz * 0.65, -sz * 0.95, -sz * 0.45, 0, -sz);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,245,235,' + (op * 0.28).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.ellipse(-sz * 0.2, -sz * 0.2, sz * 0.22, sz * 0.42, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Offscreen crescent moon so the cutout is truly transparent (no dark disc artifact)
+  function drawCrescentMoon(cx, cy, r, glowAlpha) {
+    ctx.save();
+    const glow = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 4.4);
+    glow.addColorStop(0, `rgba(220, 232, 255, ${(0.34 * glowAlpha).toFixed(3)})`);
+    glow.addColorStop(0.4, `rgba(142, 174, 224, ${(0.12 * glowAlpha).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 4.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    const sz = Math.ceil(r * 2.4);
+    const mc = document.createElement('canvas');
+    mc.width = sz;
+    mc.height = sz;
+    const mctx = mc.getContext('2d');
+    const c = sz * 0.5;
+    mctx.fillStyle = '#eef2fa';
+    mctx.beginPath();
+    mctx.arc(c, c, r, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.globalCompositeOperation = 'destination-out';
+    mctx.beginPath();
+    mctx.arc(c + r * 0.38, c - r * 0.22, r * 0.90, 0, Math.PI * 2);
+    mctx.fill();
+    ctx.drawImage(mc, cx - c, cy - c);
+    ctx.restore();
+  }
+
+  function drawHangingLantern(x, y, scale, t, ph, warm) {
+    const sway = Math.sin(t * 1.45 + ph) * 0.08;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(sway);
+    ctx.strokeStyle = warm ? 'rgba(226,184,107,0.55)' : 'rgba(176,198,232,0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 48 * scale);
+    ctx.stroke();
+
+    const ly = 48 * scale;
+    const flick = 0.88 + 0.12 * Math.sin(t * 7.2 + ph * 3.1);
+    const halo = ctx.createRadialGradient(0, ly + 22 * scale, 4, 0, ly + 22 * scale, 108 * scale * flick);
+    if (warm) {
+      halo.addColorStop(0, `rgba(255, 206, 118, ${0.42 * flick})`);
+      halo.addColorStop(0.45, `rgba(218, 128, 62, ${0.14 * flick})`);
+    } else {
+      halo.addColorStop(0, `rgba(196, 218, 255, ${0.30 * flick})`);
+      halo.addColorStop(0.45, `rgba(98, 136, 206, ${0.10 * flick})`);
+    }
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, ly + 22 * scale, 108 * scale * flick, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass cage
+    ctx.fillStyle = warm ? '#3e2a18' : '#182233';
+    ctx.fillRect(-13 * scale, ly, 26 * scale, 7 * scale);
+    ctx.fillRect(-16 * scale, ly + 39 * scale, 32 * scale, 6 * scale);
+    ctx.fillStyle = warm ? `rgba(255,214,132,${0.86 * flick})` : `rgba(202,222,255,${0.72 * flick})`;
+    ctx.beginPath();
+    ctx.roundRect(-11 * scale, ly + 7 * scale, 22 * scale, 32 * scale, 5 * scale);
+    ctx.fill();
+    ctx.fillStyle = warm ? '#fff4cf' : '#eef5ff';
+    ctx.beginPath();
+    ctx.ellipse(0, ly + 24 * scale, 4.5 * scale, 9 * scale * flick, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawRoundedSilhouette(x, groundY, h, opts = {}) {
+    const { cloak = '#0c0d14', rim = 'rgba(226,184,107,0.3)', headR = h * 0.125, sway = 0, bowed = 0, veil = false } = opts;
+    ctx.save();
+    ctx.translate(x, groundY);
+    // Contact shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, h * 0.18, h * 0.032, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Rounded coat body
+    const bodyW = h * 0.27;
+    ctx.fillStyle = cloak;
+    ctx.beginPath();
+    ctx.moveTo(-bodyW * 0.52 + sway * 0.2, 0);
+    ctx.quadraticCurveTo(-bodyW * 0.56, -h * 0.52, -bodyW * 0.34 + bowed, -h * 0.72);
+    ctx.quadraticCurveTo(bowed, -h * 0.78, bodyW * 0.34 + bowed, -h * 0.72);
+    ctx.quadraticCurveTo(bodyW * 0.56, -h * 0.52, bodyW * 0.52 + sway * 0.2, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Subtle rim stroke
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    // Head
+    const hx = bowed * 1.15;
+    const hy = -h * 0.855;
+    ctx.fillStyle = cloak;
+    ctx.beginPath();
+    ctx.arc(hx, hy, headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    if (veil) {
+      ctx.fillStyle = 'rgba(210, 62, 78, 0.38)';
+      ctx.beginPath();
+      ctx.moveTo(hx - headR * 0.9, hy - headR * 0.2);
+      ctx.bezierCurveTo(hx - headR * 2.1, hy + h * 0.18, hx - headR * 1.8, hy + h * 0.52, hx - headR * 0.4, hy + h * 0.65);
+      ctx.lineTo(hx + headR * 0.35, hy + h * 0.12);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawDoli(cx, cy, scale, t) {
+    const bob = Math.sin(t * 2.2) * 8 * scale;
+    ctx.save();
+    ctx.translate(cx, cy + bob);
+    ctx.scale(scale, scale);
+
+    // Carrying poles
+    ctx.strokeStyle = '#6c4824';
+    ctx.lineWidth = 11;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-225, 16);
+    ctx.lineTo(225, 16);
+    ctx.stroke();
+    ctx.strokeStyle = '#c89b52';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Warm inner glow behind curtains
+    const ig = ctx.createRadialGradient(0, -35, 12, 0, -35, 130);
+    ig.addColorStop(0, 'rgba(255, 200, 122, 0.58)');
+    ig.addColorStop(0.5, 'rgba(196, 62, 68, 0.28)');
+    ig.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = ig;
+    ctx.beginPath();
+    ctx.arc(0, -35, 130, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Doli wooden body
+    ctx.fillStyle = '#3c141d';
+    ctx.strokeStyle = '#e2b86b';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.roundRect(-115, -72, 230, 106, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Swaying silk curtains
+    const cw = Math.sin(t * 1.9) * 8;
+    ctx.fillStyle = '#8e2234';
+    ctx.beginPath();
+    ctx.moveTo(-102, -68);
+    ctx.quadraticCurveTo(-55 + cw, -12, -16 + cw * 0.4, 30);
+    ctx.lineTo(-102, 30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(102, -68);
+    ctx.quadraticCurveTo(55 - cw, -12, 16 - cw * 0.4, 30);
+    ctx.lineTo(102, 30);
+    ctx.closePath();
+    ctx.fill();
+
+    // Arched ornate roof
+    ctx.fillStyle = '#5a1622';
+    ctx.strokeStyle = '#e8c27a';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-142, -70);
+    ctx.quadraticCurveTo(-110, -145, 0, -168);
+    ctx.quadraticCurveTo(110, -145, 142, -70);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Finial kalash
+    ctx.fillStyle = '#f0cc82';
+    ctx.beginPath();
+    ctx.arc(0, -182, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-6, -192);
+    ctx.lineTo(0, -214);
+    ctx.lineTo(6, -192);
+    ctx.closePath();
+    ctx.fill();
+
+    // Marigold tassels
+    for (let i = -5; i <= 5; i++) {
+      const tx = i * 24;
+      const sway = Math.sin(t * 2.8 + i * 0.7) * 5;
+      ctx.strokeStyle = 'rgba(244,178,76,0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tx, -70);
+      ctx.lineTo(tx + sway, -44);
+      ctx.stroke();
+      ctx.fillStyle = i % 2 === 0 ? '#f0a83e' : '#df6c2c';
+      ctx.beginPath();
+      ctx.arc(tx + sway, -40, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBrassDiya(cx, cy, scale, t, engravedText) {
+    const flick = 0.86 + 0.14 * Math.sin(t * 8.4) + 0.05 * Math.cos(t * 13.7);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // Warm halo
+    const g = ctx.createRadialGradient(0, -24, 6, 0, -24, 195 * flick);
+    g.addColorStop(0, `rgba(255, 206, 118, ${0.42 * flick})`);
+    g.addColorStop(0.4, `rgba(218, 134, 54, ${0.14 * flick})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, -24, 195 * flick, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass base saucer (taller curved bowl so engraved AVS sits cleanly inside the brass)
+    const bg = ctx.createLinearGradient(-84, 0, 84, 0);
+    bg.addColorStop(0, '#4f3518');
+    bg.addColorStop(0.32, '#cfa052');
+    bg.addColorStop(0.62, '#8b6029');
+    bg.addColorStop(1, '#3e2912');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.moveTo(-78, 8);
+    ctx.quadraticCurveTo(-56, 48, 0, 54);
+    ctx.quadraticCurveTo(56, 48, 78, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(242, 208, 136, 0.38)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.fillStyle = '#24170a';
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 78, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(242,208,136,0.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Diegetic engraved AVS inside brass bowl
+    if (engravedText) {
+      ctx.fillStyle = 'rgba(42, 26, 10, 0.72)';
+      ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(engravedText, 0, 36);
+      ctx.fillStyle = 'rgba(255, 224, 152, 0.42)';
+      ctx.fillText(engravedText, 0, 35);
+    }
+
+    // Flame
+    ctx.save();
+    ctx.translate(0, -4);
+    const fx = Math.sin(t * 6.2) * 3;
+    ctx.fillStyle = '#ff9c38';
+    ctx.beginPath();
+    ctx.moveTo(0, -48 * flick);
+    ctx.bezierCurveTo(18, -22, 16, 4, 0, 6);
+    ctx.bezierCurveTo(-16, 4, -18, -22, 0, -48 * flick);
+    ctx.fill();
+    ctx.fillStyle = '#fff5cf';
+    ctx.beginPath();
+    ctx.moveTo(fx * 0.4, -30 * flick);
+    ctx.bezierCurveTo(8, -14, 7, 1, 0, 2);
+    ctx.bezierCurveTo(-7, 1, -8, -14, fx * 0.4, -30 * flick);
+    ctx.fill();
+    ctx.restore();
+
+    // Curly smoke wisp
+    drawCurlyWisp(0, -56, 130, t, 1.3, 'rgba(226, 208, 184, 0.45)', 0.30);
+    ctx.restore();
+  }
+
+  // ---------- ACT 0: Opening Parchment & Brass Oil Lamp (0.00 - 2.00s) ----------
+  function drawOpeningScene(t, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#070b16');
+    sky.addColorStop(0.55, '#121829');
+    sky.addColorStop(1, '#09070b');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Stars
+    for (const s of STARS) {
+      const tw = 0.35 + 0.65 * Math.sin(t * s.sp + s.ph);
+      ctx.fillStyle = `rgba(240, 232, 212, ${(0.22 + 0.55 * tw).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawCrescentMoon(790, 320, 74, 1);
+    drawCloudCluster(260 + t * 14, 420, 1.25, 0.25, 'rgba(72, 86, 122, 0.36)');
+    drawCloudCluster(820 - t * 10, 560, 1.15, 0.22, 'rgba(64, 72, 108, 0.32)');
+    drawFeatheredShaft(540, 140, 220, 820, 1180, 'rgba(226,184,107,A)', 0.14);
+
+    // Subtle stone desk ledge
+    const deskY = 1090;
+    const dg = ctx.createLinearGradient(0, deskY, 0, H);
+    dg.addColorStop(0, '#2a1d14');
+    dg.addColorStop(0.18, '#17100c');
+    dg.addColorStop(1, '#070506');
+    ctx.fillStyle = dg;
+    ctx.fillRect(0, deskY, W, H - deskY);
+    ctx.strokeStyle = 'rgba(226,184,107,0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, deskY);
+    ctx.lineTo(W, deskY);
+    ctx.stroke();
+
+    // Open parchment diary
+    const zoom = 1 + t * 0.03;
+    ctx.save();
+    ctx.translate(450, 1045);
+    ctx.scale(zoom, zoom);
+    ctx.fillStyle = '#e7dac2';
+    ctx.beginPath();
+    ctx.moveTo(-210, -34);
+    ctx.quadraticCurveTo(-90, -56, 0, -28);
+    ctx.quadraticCurveTo(90, -56, 210, -34);
+    ctx.lineTo(232, 52);
+    ctx.quadraticCurveTo(100, 32, 0, 56);
+    ctx.quadraticCurveTo(-100, 32, -232, 52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(92, 62, 34, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Faint ink lines
+    ctx.strokeStyle = 'rgba(72, 48, 28, 0.35)';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-175, -8 + i * 14);
+      ctx.lineTo(-26, -8 + i * 14);
+      ctx.moveTo(26, -8 + i * 14);
+      ctx.lineTo(175 - i * 18, -8 + i * 14);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Resting brass diya with diegetic AVS
+    drawBrassDiya(720, 1062, 1.35, t, 'A V S');
+
+    // Dust motes
+    for (const m of DUST_MOTES) {
+      const mx = (m.x + t * m.vx + W) % W;
+      const my = (m.y + t * m.vy + H) % H;
+      const al = 0.22 + 0.32 * Math.sin(t * 2.2 + m.ph);
+      ctx.fillStyle = `rgba(242, 204, 134, ${al.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---------- MAIN SPLIT WORLD (1.98s - 23.104s) ----------
+  function drawSplitWorld(t, alpha) {
+    const pulse = energyPulse(t);
+    const camZoom = 1 + 0.045 * Math.sin((t / DURATION) * Math.PI);
+    const camShiftY = lerp(18, -28, smoothstep(2.0, 22.8, t));
+    const endMode = smoothstep(18.6, 20.6, t);
+    const archAlpha = fadeEnv(t, 9.0, 12.1, 0.45, 0.55);
+    const windowAlpha = fadeEnv(t, 11.4, 14.3, 0.45, 0.45);
+    const surgeLift = smoothstep(16.2, 18.8, t);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // LEFT HALF: Warm Crimson-Gold Bridal Night
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, MID_X, H);
+    ctx.clip();
+
+    const lSky = ctx.createLinearGradient(0, 0, 0, H);
+    lSky.addColorStop(0, '#1e0b12');
+    lSky.addColorStop(0.45, '#3c141d');
+    lSky.addColorStop(0.78, '#230d12');
+    lSky.addColorStop(1, '#090506');
+    ctx.fillStyle = lSky;
+    ctx.fillRect(0, 0, MID_X, H);
+
+    // Warm horizon glow + peak surge
+    const wg = ctx.createRadialGradient(260, 760, 40, 260, 760, 560);
+    wg.addColorStop(0, `rgba(244, 166, 78, ${(0.28 + 0.22 * pulse).toFixed(3)})`);
+    wg.addColorStop(0.55, `rgba(186, 52, 68, ${(0.18 + 0.14 * pulse).toFixed(3)})`);
+    wg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = wg;
+    ctx.fillRect(0, 0, MID_X, H);
+
+    // Warm bokeh
+    for (const b of BOKEH_WARM) {
+      const by = b.y - surgeLift * 90 + Math.sin(t * 0.8 + b.ph) * 14;
+      const g = ctx.createRadialGradient(b.x, by, 2, b.x, by, b.r);
+      g.addColorStop(0, `rgba(255, 206, 122, ${(b.op * (1 + pulse * 0.8)).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(b.x, by, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawCloudCluster(180 + t * 8, 340, 1.15, 0.22, 'rgba(136, 48, 56, 0.36)');
+    drawHangingLantern(120, 40, 1.0, t, 0.2, true);
+    drawHangingLantern(290, -10, 0.85, t, 1.7, true);
+    drawHangingLantern(435, 35, 0.95, t, 3.1, true);
+
+    // Ground courtyard
+    ctx.fillStyle = '#180a0d';
+    ctx.fillRect(0, 1185, MID_X, H - 1185);
+    const lRefl = ctx.createLinearGradient(0, 1185, 0, 1520);
+    lRefl.addColorStop(0, `rgba(242, 168, 86, ${(0.18 + 0.14 * pulse).toFixed(3)})`);
+    lRefl.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lRefl;
+    ctx.fillRect(0, 1185, MID_X, 340);
+
+    // World transforms for Left act
+    ctx.save();
+    ctx.translate(270, 960 + camShiftY);
+    ctx.scale(camZoom, camZoom);
+    ctx.translate(-270, -960);
+
+    if (endMode < 0.98) {
+      ctx.save();
+      ctx.globalAlpha = 1 - endMode;
+      const doliLift = lerp(0, -110, surgeLift);
+      drawDoli(275, 920 + doliLift, 0.96, t);
+      // Warm companions (saheliyan)
+      if (t >= 6.4) {
+        const sIn = smoothstep(6.4, 7.3, t);
+        ctx.save();
+        ctx.globalAlpha *= sIn;
+        drawRoundedSilhouette(115, 1190, 295, { cloak: '#2c0f18', rim: 'rgba(244,186,98,0.45)', sway: Math.sin(t * 2) * 4, veil: true });
+        drawRoundedSilhouette(430, 1195, 285, { cloak: '#260d16', rim: 'rgba(244,186,98,0.42)', sway: Math.cos(t * 2) * 4, veil: true });
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // Final act (Left): Two joined silhouettes under warm bridal lights
+    if (endMode > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = endMode;
+      const pairX = 270;
+      const pairScale = 1 + 0.06 * smoothstep(20.0, 23.0, t);
+      ctx.translate(pairX, 1180);
+      ctx.scale(pairScale, pairScale);
+      // String fairy lights arc
+      ctx.strokeStyle = 'rgba(242,196,112,0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-250, -490);
+      ctx.quadraticCurveTo(0, -390, 250, -490);
+      ctx.stroke();
+      for (let i = -5; i <= 5; i++) {
+        const p = (i + 5) / 10;
+        const fx = lerp(-240, 240, p);
+        const fy = lerp(-490, -490, p) + 4 * 100 * p * (1 - p);
+        const fl = 0.78 + 0.22 * Math.sin(t * 4.5 + i);
+        ctx.fillStyle = `rgba(255, 224, 152, ${fl.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawRoundedSilhouette(-48, 0, 345, { cloak: '#240c14', rim: 'rgba(248,196,108,0.62)', veil: true });
+      drawRoundedSilhouette(48, 0, 378, { cloak: '#1b0b12', rim: 'rgba(248,196,108,0.58)' });
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Left falling petals
+    for (const p of LEFT_PETALS) {
+      const py = (p.y + t * p.spd) % (H + 60) - 30;
+      const px = p.x + Math.sin(t * 1.4 + p.ph) * p.sway;
+      drawPetal(px, py, p.sz * (1 + pulse * 0.16), p.rot + t * p.rsp, p.hue, p.op);
+    }
+    ctx.restore();
+
+    // RIGHT HALF: Cold Midnight Indigo / Silver Mourning Night
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(MID_X, 0, MID_X, H);
+    ctx.clip();
+
+    const rSky = ctx.createLinearGradient(0, 0, 0, H);
+    rSky.addColorStop(0, '#050912');
+    rSky.addColorStop(0.45, '#0c1628');
+    rSky.addColorStop(0.82, '#080e1a');
+    rSky.addColorStop(1, '#04060b');
+    ctx.fillStyle = rSky;
+    ctx.fillRect(MID_X, 0, MID_X, H);
+
+    // Stars (right side)
+    for (const s of STARS) {
+      if (s.x < MID_X) continue;
+      const tw = 0.35 + 0.65 * Math.sin(t * s.sp + s.ph);
+      ctx.fillStyle = `rgba(218, 232, 255, ${(0.24 + 0.56 * tw).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawCrescentMoon(860, 290, 62, 1.0);
+    drawFeatheredShaft(860, 320, 120, 480, 960, 'rgba(168,196,242,A)', 0.11 + pulse * 0.05);
+    drawCloudCluster(780 - t * 6, 440, 1.05, 0.28, 'rgba(42, 62, 98, 0.42)');
+
+    // Cool bokeh
+    for (const b of BOKEH_COOL) {
+      const by = b.y - surgeLift * 70 + Math.cos(t * 0.7 + b.ph) * 12;
+      const g = ctx.createRadialGradient(b.x, by, 2, b.x, by, b.r);
+      g.addColorStop(0, `rgba(176, 206, 255, ${(b.op * (1 + pulse * 0.5)).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(b.x, by, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle diagonal rain mist
+    ctx.strokeStyle = 'rgba(178, 204, 240, 0.18)';
+    ctx.lineWidth = 1.4;
+    for (const r of RAIN_STREAKS) {
+      const ry = (r.y + t * r.spd) % (H + 100) - 50;
+      ctx.globalAlpha = r.op;
+      ctx.beginPath();
+      ctx.moveTo(r.x, ry);
+      ctx.lineTo(r.x - 10, ry + r.len);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Ground earth & mist
+    ctx.fillStyle = '#070b13';
+    ctx.fillRect(MID_X, 1185, MID_X, H - 1185);
+    const mistG = ctx.createLinearGradient(0, 1110, 0, 1290);
+    mistG.addColorStop(0, 'rgba(0,0,0,0)');
+    mistG.addColorStop(0.5, 'rgba(116, 146, 194, 0.13)');
+    mistG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mistG;
+    ctx.fillRect(MID_X, 1110, MID_X, 180);
+
+    // Right World silhouettes
+    ctx.save();
+    ctx.translate(810, 960 + camShiftY);
+    ctx.scale(camZoom, camZoom);
+    ctx.translate(-810, -960);
+
+    if (endMode < 0.98) {
+      ctx.save();
+      ctx.globalAlpha = 1 - endMode;
+      // Quiet wooden bier silhouette with white chadar & scattered petals (tasteful, poetic)
+      const liftY = lerp(0, -82, surgeLift);
+      ctx.save();
+      ctx.translate(810, 1020 + liftY);
+      ctx.strokeStyle = 'rgba(156, 178, 214, 0.35)';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(-190, 26);
+      ctx.lineTo(190, 26);
+      ctx.stroke();
+      ctx.fillStyle = '#cdd6e6';
+      ctx.globalAlpha *= 0.72;
+      ctx.beginPath();
+      ctx.roundRect(-126, -16, 252, 42, 16);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(152, 54, 72, 0.65)';
+      for (let i = -3; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.ellipse(i * 30, -8 + Math.abs(i) * 1.6, 11, 5, 0.2 * i, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Quiet bowed friends (dost)
+      const dIn = t >= 6.4 ? smoothstep(6.4, 7.3, t) : 0.85;
+      ctx.save();
+      ctx.globalAlpha *= dIn;
+      drawRoundedSilhouette(675, 1195, 315, { cloak: '#0a101d', rim: 'rgba(166,194,236,0.34)', bowed: 10 });
+      drawRoundedSilhouette(940, 1192, 302, { cloak: '#090e1a', rim: 'rgba(166,194,236,0.30)', bowed: -8 });
+      ctx.restore();
+
+      // Single cool lantern overhead
+      drawHangingLantern(810, 160 + liftY * 0.4, 0.92, t, 2.4, false);
+      ctx.restore();
+    }
+
+    // Incense smoke wisps at peak (14.2 - 18.6s)
+    if (t > 14.0 && t < 18.8) {
+      const ia = fadeEnv(t, 14.0, 18.8, 0.5, 0.6);
+      drawCurlyWisp(770, 1150, 260, t, 0.4, 'rgba(182,202,235,0.45)', ia * 0.28);
+      drawCurlyWisp(850, 1140, 310, t, 2.2, 'rgba(182,202,235,0.45)', ia * 0.25);
+    }
+
+    // Final act (Right): Lone dying brass diya & resting rose on quiet earth
+    if (endMode > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = endMode;
+      // Soft mound contour
+      ctx.fillStyle = '#0e1524';
+      ctx.beginPath();
+      ctx.moveTo(570, 1210);
+      ctx.quadraticCurveTo(810, 1100, 1050, 1210);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(176, 198, 232, 0.26)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Single resting dark rose
+      ctx.fillStyle = '#8b2638';
+      ctx.beginPath();
+      ctx.arc(730, 1168, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226,184,107,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Dying brass diya with diegetic AVS on rim
+      drawBrassDiya(865, 1178, 0.92, t, 'AVS');
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Right falling petals
+    for (const p of RIGHT_PETALS) {
+      const py = (p.y + t * p.spd) % (H + 60) - 30;
+      const px = p.x + Math.sin(t * 1.15 + p.ph) * p.sway;
+      drawPetal(px, py, p.sz, p.rot + t * p.rsp, p.hue, p.op);
+    }
+
+    // Rainy fogged window overlay during "hamara rona yahan" (11.4 - 14.3s) with diegetic etched AVS
+    if (windowAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = windowAlpha;
+      ctx.fillStyle = 'rgba(14, 24, 42, 0.34)';
+      ctx.fillRect(MID_X, 0, MID_X, H);
+      // Window mullions
+      ctx.strokeStyle = 'rgba(172, 196, 232, 0.26)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(810, 0); ctx.lineTo(810, 1280);
+      ctx.moveTo(MID_X, 660); ctx.lineTo(W, 660);
+      ctx.stroke();
+      // Rain teardrops sliding down glass
+      for (let i = 0; i < 14; i++) {
+        const dx = 590 + ((i * 73) % 440);
+        const dy = ((t * (70 + (i % 4) * 28) + i * 165) % 1080) + 120;
+        ctx.fillStyle = 'rgba(210, 228, 255, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(dx, dy, 4, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(210, 228, 255, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - 12);
+        ctx.lineTo(dx, dy - 64);
+        ctx.stroke();
+      }
+      // Diegetic fog-etched AVS on lower glass pane
+      ctx.fillStyle = 'rgba(216, 228, 250, 0.34)';
+      ctx.font = 'italic 34px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('A V S', 925, 1020);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // ---------- CENTER GOLDEN-EMBER FRACTURE LINE ----------
+    const fracGlow = 0.42 + 0.35 * pulse + (endMode > 0.1 ? 0.15 * Math.sin(t * 3.0) : 0);
+    const fg = ctx.createLinearGradient(MID_X - 24, 0, MID_X + 24, 0);
+    fg.addColorStop(0, 'rgba(226,184,107,0)');
+    fg.addColorStop(0.5, `rgba(226,184,107,${clamp(fracGlow, 0.25, 0.9).toFixed(3)})`);
+    fg.addColorStop(1, 'rgba(148,178,228,0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(MID_X - 24, 0, 48, H);
+    ctx.strokeStyle = `rgba(244, 212, 146, ${(0.45 + 0.35 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(MID_X, 0);
+    ctx.lineTo(MID_X, H);
+    ctx.stroke();
+
+    // ---------- TWIN MUGHAL ARCHES + CENTRAL PILLAR AVS (9.0 - 12.1s) ----------
+    if (archAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = archAlpha;
+      ctx.fillStyle = 'rgba(10, 10, 16, 0.62)';
+      // Top spandrel with twin pointed arch cutouts
+      ctx.beginPath();
+      ctx.rect(0, 0, W, 560);
+      // Left arch void
+      ctx.moveTo(40, 560);
+      ctx.quadraticCurveTo(40, 290, 270, 150);
+      ctx.quadraticCurveTo(500, 290, 500, 560);
+      ctx.closePath();
+      // Right arch void
+      ctx.moveTo(580, 560);
+      ctx.quadraticCurveTo(580, 290, 810, 150);
+      ctx.quadraticCurveTo(1040, 290, 1040, 560);
+      ctx.closePath();
+      ctx.fill('evenodd');
+
+      // Arch trim
+      ctx.strokeStyle = 'rgba(226, 184, 107, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(40, 560);
+      ctx.quadraticCurveTo(40, 290, 270, 150);
+      ctx.quadraticCurveTo(500, 290, 500, 560);
+      ctx.moveTo(580, 560);
+      ctx.quadraticCurveTo(580, 290, 810, 150);
+      ctx.quadraticCurveTo(1040, 290, 1040, 560);
+      ctx.stroke();
+
+      // Central brass plaque with diegetic A V S
+      ctx.fillStyle = '#281d14';
+      ctx.strokeStyle = '#e2b86b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(MID_X - 42, 468, 84, 34, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(244, 214, 150, 0.85)';
+      ctx.font = '600 15px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('A V S', MID_X, 485);
+      ctx.restore();
+    }
+
+    // Subtle cinematic vignette (full-bleed edge softening, no matte boxes)
+    const vig = ctx.createRadialGradient(MID_X, H * 0.46, 360, MID_X, H * 0.5, 1180);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(3,4,8,0.58)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+
+    // Lower feathered backing scrim for Instagram safe-zone typography contrast
+    const scrim = ctx.createLinearGradient(0, 1260, 0, 1740);
+    scrim.addColorStop(0, 'rgba(4,5,9,0)');
+    scrim.addColorStop(0.35, 'rgba(4,5,9,0.58)');
+    scrim.addColorStop(0.85, 'rgba(4,5,9,0.72)');
+    scrim.addColorStop(1, 'rgba(4,5,9,0.45)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 1260, W, 480);
+
+    ctx.restore();
+  }
+
+  // ---------- KARAOKE SAFE-ZONE LYRICS ----------
+  function drawWordLine(words, times, t, cy, fontSize, italic) {
+    if (!words || !words.length) return;
+    ctx.font = `${italic ? 'italic ' : ''}${fontSize}px Georgia, "Times New Roman", serif`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    const gap = Math.round(fontSize * 0.28);
+    const widths = words.map(w => ctx.measureText(w).width);
+    const totalW = widths.reduce((a, b) => a + b, 0) + gap * (words.length - 1);
+    let x = MID_X - totalW * 0.5;
+    for (let i = 0; i < words.length; i++) {
+      const lit = smoothstep(times[i] - 0.05, times[i] + 0.14, t);
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = 18;
+      if (lit > 0.55) {
+        ctx.fillStyle = `rgba(255, 224, 152, ${lerp(0.62, 1.0, lit).toFixed(3)})`;
+      } else {
+        ctx.fillStyle = `rgba(242, 236, 226, ${lerp(0.56, 0.96, lit).toFixed(3)})`;
+      }
+      ctx.fillText(words[i], x, cy);
+      ctx.restore();
+      x += widths[i] + gap;
+    }
+  }
+
+  function drawLyrics(t) {
+    for (const ln of LINES) {
+      const env = fadeEnv(t, ln.s, ln.e, 0.14, 0.16);
+      if (env <= 0.005) continue;
+      ctx.save();
+      ctx.globalAlpha = env;
+      const rise = (1 - env) * 14;
+      if (ln.l2 && ln.l2.length) {
+        drawWordLine(ln.l1, ln.w1, t, 1412 + rise, 56, false);
+        drawWordLine(ln.l2, ln.w2, t, 1492 + rise, 54, true);
+      } else {
+        drawWordLine(ln.l1, ln.w1, t, 1452 + rise, 58, true);
+      }
+      ctx.restore();
+    }
+  }
+
+  // ---------- PURE DETERMINISTIC FRAME HOOK ----------
+  function renderFrame(rawT) {
+    const t = clamp(Number(rawT) || 0, 0, DURATION);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 0;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(0, 0, W, H);
+
+    // Smooth cross-dissolve from Opening Courtyard (0.0-2.1s) into Split World (1.75-23.104s)
+    const splitMix = smoothstep(1.75, 2.25, t);
+    if (splitMix < 1) {
+      drawOpeningScene(t, 1 - splitMix);
+    }
+    if (splitMix > 0) {
+      drawSplitWorld(t, splitMix);
+    }
+
+    // Fine lyric header cue only during opening Jaun Elia credit
+    const creditAlpha = fadeEnv(t, 0.15, 1.92, 0.25, 0.25);
+    if (creditAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = creditAlpha;
+      ctx.fillStyle = 'rgba(226, 184, 107, 0.85)';
+      ctx.font = '600 22px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('JAUN ELIA  ·  ALFAAZ', MID_X, 1340);
+      ctx.restore();
+    }
+
+    // Subtle final tail fade only in last 0.2s (RMS silence)
+    drawLyrics(t);
+
+    if (t > DURATION - 0.22) {
+      const f = smoothstep(DURATION - 0.22, DURATION, t);
+      ctx.fillStyle = `rgba(5,5,7,${(f * 0.45).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  window.renderFrame = renderFrame;
+  window.seekTo = renderFrame;
+  window.getDuration = () => DURATION;
+
+  // Initial static frame for instant preview
+  renderFrame(2.4);
+})();
+</script>
+</body>
+</html>

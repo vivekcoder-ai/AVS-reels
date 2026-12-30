@@ -13,7 +13,10 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -51,14 +54,151 @@ def _looks_like_mp3(data: bytes, content_type: str = "") -> bool:
     return False
 
 
+def _is_youtube_url(url: str) -> bool:
+    low = (url or "").lower()
+    return ("youtube.com/" in low) or ("youtu.be/" in low)
+
+
+def _fetch_mp3_with_ytdlp(url: str, out_path: Path, timeout: int = 120) -> tuple[Path, float]:
+    """Local residential-IP fallback for public YouTube links when Cloud Run gets 422 rate-limited."""
+    ffmpeg_bin = find_ffmpeg()
+    if not ffmpeg_bin:
+        raise RuntimeError("FFmpeg not found (required for yt-dlp MP3 extraction).")
+    ytdlp_cmd = [shutil.which("yt-dlp")] if shutil.which("yt-dlp") else [sys.executable, "-m", "yt_dlp"]
+    base_stem = out_path.with_suffix("")
+    cmd = [
+        *ytdlp_cmd,
+        "--no-playlist",
+        "-f", "bestaudio/best",
+        "-x",
+        "--audio-format", "mp3",
+        "--audio-quality", "192K",
+        "--ffmpeg-location", str(Path(ffmpeg_bin).parent),
+        "-o", f"{base_stem}.%(ext)s",
+        url.strip(),
+    ]
+    print(f"[AVS][yt-dlp] Extracting MP3 locally for: {url}", flush=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if proc.returncode != 0 or not out_path.exists() or out_path.stat().st_size < 2048:
+        err = (proc.stderr or proc.stdout or "")[-300:]
+        raise RuntimeError(f"yt-dlp MP3 extraction failed: {err}")
+    dur = get_audio_duration(out_path, ffmpeg_bin)
+    print(f"[AVS][yt-dlp] Saved {out_path.name} ({out_path.stat().st_size // 1024} KB, {dur:.2f}s)", flush=True)
+    return out_path, dur
+
+
+def fetch_reference_frames(
+    url: str,
+    out_dir: Path,
+    count: int = 6,
+    timeout: int = 120,
+) -> list[Path]:
+    """Download temporary 480p MP4 (Cloud Run API first, local yt-dlp fallback for YT), extract N JPG frames, delete MP4."""
+    _load_env()
+    ffmpeg_bin = find_ffmpeg()
+    if not ffmpeg_bin:
+        raise RuntimeError("FFmpeg not found.")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp_mp4: Path | None = None
+
+    try:
+        # 1. Try Cloud Run API first for non-YouTube URLs (or if configured)
+        if not _is_youtube_url(url):
+            api_url = os.getenv("AVS_AUDIO_API_URL", "").strip()
+            api_key = os.getenv("AVS_AUDIO_API_KEY", "").strip()
+            if api_url and api_key and "ais-dev-" not in api_url:
+                r = requests.post(
+                    api_url,
+                    headers={"x-api-key": api_key, "Content-Type": "application/json"},
+                    json={"url": url.strip(), "format": "mp4", "quality": "480p"},
+                    timeout=timeout,
+                )
+                if r.status_code == 200 and len(r.content) >= 4096 and b"ftyp" in r.content[:24]:
+                    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf:
+                        tf.write(r.content)
+                        tmp_mp4 = Path(tf.name)
+
+        # 2. Local yt-dlp fallback (used directly for YouTube Shorts since Cloud Run IPs get 422)
+        if tmp_mp4 is None:
+            ytdlp_cmd = [shutil.which("yt-dlp")] if shutil.which("yt-dlp") else [sys.executable, "-m", "yt_dlp"]
+            with tempfile.TemporaryDirectory(prefix="avs_ref_mp4_") as td:
+                tmpl = str(Path(td) / "ref.%(ext)s")
+                cmd = [
+                    *ytdlp_cmd,
+                    "--no-playlist",
+                    "-f", "bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/b[height<=480]/b",
+                    "--merge-output-format", "mp4",
+                    "--ffmpeg-location", str(Path(ffmpeg_bin).parent),
+                    "-o", tmpl,
+                    url.strip(),
+                ]
+                print(f"[AVS][yt-dlp] Fetching temp 480p MP4 for {count} reference frames...", flush=True)
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+                found = sorted(Path(td).glob("ref.*"))
+                if proc.returncode != 0 or not found:
+                    err = (proc.stderr or proc.stdout or "")[-300:]
+                    raise RuntimeError(f"yt-dlp MP4 extraction failed: {err}")
+                # Extract frames before TemporaryDirectory cleans up tmp_mp4
+                return _extract_n_frames(found[0], ffmpeg_bin, out_dir, count)
+
+        return _extract_n_frames(tmp_mp4, ffmpeg_bin, out_dir, count)
+    finally:
+        if tmp_mp4 is not None:
+            tmp_mp4.unlink(missing_ok=True)
+
+
+def _extract_n_frames(video_path: Path, ffmpeg_bin: str, out_dir: Path, count: int = 6) -> list[Path]:
+    dur = max(1.0, get_audio_duration(video_path, ffmpeg_bin))
+    if count <= 1:
+        fracs = [0.5]
+    else:
+        fracs = [0.05 + (0.87 * i / (count - 1)) for i in range(count)]
+    frames: list[Path] = []
+    for idx, frac in enumerate(fracs, start=1):
+        ts = min(max(0.0, dur * frac), max(0.0, dur - 0.15))
+        out_jpg = out_dir / f"ref_{idx:02d}_{ts:.1f}s.jpg"
+        proc = subprocess.run(
+            [
+                ffmpeg_bin, "-y", "-v", "error",
+                "-ss", f"{ts:.2f}",
+                "-i", str(video_path),
+                "-frames:v", "1",
+                "-vf", "scale=540:-1",
+                "-q:v", "3",
+                str(out_jpg),
+            ],
+            capture_output=True, text=True, timeout=30,
+        )
+        if proc.returncode == 0 and out_jpg.exists() and out_jpg.stat().st_size > 0:
+            frames.append(out_jpg)
+            print(f"[AVS][Ref] Frame {idx}/{count}: {out_jpg.name}", flush=True)
+    return frames
+
+
 def fetch_audio_to_bank(
     url: str,
     slug: str | None = None,
     audio_dir: Path | None = None,
     timeout: int = 120,
 ) -> tuple[Path, float]:
-    """Call `AVS_AUDIO_API_URL` to extract MP3 bytes from `url` and save to `audio_bank/<slug>.mp3`."""
+    """Extract MP3 bytes from `url` into `audio_bank/<slug>.mp3`.
+
+    Uses `AVS_AUDIO_API_URL` (Cloud Run) first for Instagram/social links, and falls back
+    automatically to local `yt-dlp` when YouTube blocks datacenter IPs (HTTP 422).
+    """
     _load_env()
+    target_dir = audio_dir or (BASE_DIR / "audio_bank")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    safe_slug = _slugify(slug or url.rstrip("/").split("/")[-1].split("?")[0])
+    out_path = target_dir / f"{safe_slug}.mp3"
+
+    # Prefer local yt-dlp directly for YouTube URLs to avoid predictable Cloud Run 422 blocks.
+    if _is_youtube_url(url):
+        try:
+            return _fetch_mp3_with_ytdlp(url, out_path, timeout=timeout)
+        except Exception as yt_exc:
+            print(f"[AVS][yt-dlp] Failed ({yt_exc}); trying Cloud Run API fallback...", flush=True)
+
     api_url = os.getenv("AVS_AUDIO_API_URL", "").strip()
     api_key = os.getenv("AVS_AUDIO_API_KEY", "").strip()
 
@@ -69,11 +209,6 @@ def fetch_audio_to_bank(
             "AVS_AUDIO_API_URL points to a private ais-dev preview URL (Cookie check). "
             "Use the deployed public Cloud Run URL."
         )
-
-    target_dir = audio_dir or (BASE_DIR / "audio_bank")
-    target_dir.mkdir(parents=True, exist_ok=True)
-    safe_slug = _slugify(slug or url.rstrip("/").split("/")[-1].split("?")[0])
-    out_path = target_dir / f"{safe_slug}.mp3"
 
     print(f"[AVS][AudioAPI] Requesting MP3 for: {url}", flush=True)
     resp = requests.post(
