@@ -1,0 +1,1957 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AVS — Is Baar Kyun Na Main Bhi Had Kar Doon</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: #05070B;
+  }
+  canvas {
+    display: block;
+    width: 1080px;
+    height: 1920px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+   *  AVS Reels Scene: "Is Baar Kyun Na Main Bhi Had Kar Doon"
+   *  Audio: audio_bank/kyun_na_had_kar_du.mp3 (exact ffprobe: 16.033396s)
+   *  Palette: Neo-Noir Midnight Rain + Dying Amber Gaslamp + Crimson Silk Bond
+   *  Timeline:
+   *    0.00 -  0.39s : Silent rain breath & moonlit river opening (no lyrics)
+   *    0.40 -  2.84s : "Ke is baar kyun na / main bhi had kar doon" (Wide establishing)
+   *    2.84 -  3.35s : Pause — rain swells, taut crimson thread hums (no lyrics)
+   *    3.36 -  5.58s : "Is baar kyun na / main bhi had kar doon" (Slow push-in, lamp flare at 3.60s)
+   *    5.58 -  5.69s : Breath beat (no lyrics)
+   *    5.70 -  6.86s : "Sun le… sun le…" (Intimate portrait close-up, breath wisps & puddle pulses)
+   *    6.86 -  7.19s : Still hush (no lyrics)
+   *    7.20 -  9.44s : "Ke is baar kyun na / main bhi had kar doon" (Pull back, umbrella straightens over him)
+   *    9.44 - 10.09s : Heart-stopping 0.65s silence -> shallow-DOF macro hand + AVS ring (no lyrics)
+   *   10.10 - 11.48s : "Khona chahte ho / na mujhe?" (Thumb opens, rain sparkles in amber bokeh)
+   *   11.48 - 11.83s : Trembling pause (no lyrics)
+   *   11.84 - 13.78s : "Aao… / tumhari madad kar doon." (Ribbon slips at 12.15s, erupts into wind at 13.30s)
+   *   13.78 - 16.03s : 2.25s silent aftermath — crimson petals drift over river, final puddle ripple
+   *  Diegetic AVS Watermarks:
+   *    1. Brass plaque "A V S" mounted on wrought-iron streetlamp pole
+   *    2. Embossed gold "AVS" spine monogram on open leather diary on wet bench
+   *    3. Engraved micro-inscription "AVS" inside brass keepsake ring (macro close-up)
+   * ========================================================================= */
+
+  const W = 1080;
+  const H = 1920;
+  const DURATION = 16.033396;
+  const HORIZON_Y = 935;
+  const GROUND_Y = 1175;
+  const LAMP_X = 278;
+  const LAMP_HEAD_Y = 598;
+  const BENCH_X = 248;
+  const BENCH_Y = 1142;
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  // Offscreen canvas for true transparent destination-out crescent moon
+  const moonCanvas = document.createElement('canvas');
+  moonCanvas.width = 320;
+  moonCanvas.height = 320;
+  const mctx = moonCanvas.getContext('2d');
+
+  function buildCrescentMoon() {
+    mctx.clearRect(0, 0, 320, 320);
+    const mg = mctx.createRadialGradient(148, 152, 8, 160, 160, 86);
+    mg.addColorStop(0.0, '#FFFDF7');
+    mg.addColorStop(0.55, '#EBE5D4');
+    mg.addColorStop(0.88, '#CBD4E3');
+    mg.addColorStop(1.0, '#9FAEC6');
+    mctx.fillStyle = mg;
+    mctx.beginPath();
+    mctx.arc(160, 160, 82, 0, Math.PI * 2);
+    mctx.fill();
+
+    // Subtle lunar mare texture before cutout
+    mctx.save();
+    mctx.globalCompositeOperation = 'source-atop';
+    mctx.fillStyle = 'rgba(130, 146, 174, 0.16)';
+    mctx.beginPath();
+    mctx.arc(122, 134, 24, 0, Math.PI * 2);
+    mctx.arc(114, 182, 18, 0, Math.PI * 2);
+    mctx.arc(148, 206, 15, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.restore();
+
+    // Transparent crescent cutout
+    mctx.save();
+    mctx.globalCompositeOperation = 'destination-out';
+    mctx.fillStyle = '#000';
+    mctx.beginPath();
+    mctx.arc(193, 144, 72, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.restore();
+  }
+  buildCrescentMoon();
+
+  // ---------- Deterministic PRNG (Mulberry32) ----------
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function lerp(a, b, p) { return a + (b - a) * p; }
+  function smoothstep(a, b, x) {
+    const p = clamp((x - a) / Math.max(0.0001, b - a), 0, 1);
+    return p * p * (3 - 2 * p);
+  }
+  function easeInOut(x) {
+    const p = clamp(x, 0, 1);
+    return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  }
+  function fadeEnv(t, start, end, fi = 0.16, fo = 0.18) {
+    if (t < start || t > end) return 0;
+    const a = fi > 0 ? smoothstep(start, start + fi, t) : 1;
+    const b = fo > 0 ? 1 - smoothstep(end - fo, end, t) : 1;
+    return clamp(a * b, 0, 1);
+  }
+
+  // ---------- Seeded Scene Elements ----------
+  const rng = mulberry32(202612309);
+
+  const STARS = Array.from({ length: 135 }, () => ({
+    x: rng() * W,
+    y: rng() * (HORIZON_Y - 120),
+    r: 0.6 + rng() * 1.9,
+    ph: rng() * Math.PI * 2,
+    sp: 0.7 + rng() * 1.8,
+    baseOp: 0.25 + rng() * 0.65,
+  }));
+
+  const CLOUDS = Array.from({ length: 9 }, (_, i) => ({
+    x: -180 + i * 190 + (rng() - 0.5) * 90,
+    y: 120 + (i % 3) * 145 + rng() * 80,
+    w: 260 + rng() * 240,
+    h: 58 + rng() * 54,
+    spd: 6 + rng() * 9,
+    op: 0.11 + rng() * 0.12,
+    puffs: Array.from({ length: 6 }, (__, j) => ({
+      ox: (j - 2.5) * 0.22 + (rng() - 0.5) * 0.08,
+      oy: (rng() - 0.5) * 0.42,
+      rx: 0.24 + rng() * 0.16,
+      ry: 0.52 + rng() * 0.34,
+    })),
+  }));
+
+  const SKYLINE = Array.from({ length: 24 }, (_, i) => ({
+    x: i * 48 - 16,
+    w: 36 + rng() * 34,
+    h: 34 + rng() * 108,
+    dome: rng() > 0.76,
+    wins: Array.from({ length: 5 }, () => ({
+      ox: 0.18 + rng() * 0.62,
+      oy: 0.16 + rng() * 0.68,
+      lit: rng() > 0.58,
+      ph: rng() * Math.PI * 2,
+    })),
+  }));
+
+  const RAIN_BG = Array.from({ length: 120 }, () => ({
+    x: rng() * (W + 260) - 130,
+    y: rng() * H,
+    len: 32 + rng() * 54,
+    spd: 660 + rng() * 440,
+    op: 0.06 + rng() * 0.11,
+    lw: 0.7 + rng() * 0.8,
+  }));
+
+  const RAIN_FG = Array.from({ length: 78 }, () => ({
+    x: rng() * (W + 320) - 160,
+    y: rng() * H,
+    len: 60 + rng() * 95,
+    spd: 1080 + rng() * 520,
+    op: 0.10 + rng() * 0.16,
+    lw: 1.0 + rng() * 1.15,
+  }));
+
+  const RIPPLES = Array.from({ length: 18 }, () => ({
+    x: 90 + rng() * 900,
+    y: 1235 + rng() * 520,
+    period: 1.9 + rng() * 2.2,
+    phase: rng() * 4.0,
+    maxR: 26 + rng() * 46,
+    op: 0.16 + rng() * 0.22,
+  }));
+
+  const COBBLES = Array.from({ length: 85 }, () => {
+    const row = Math.floor(rng() * 10);
+    return {
+      x: -40 + rng() * (W + 80),
+      y: GROUND_Y + 6 + row * 68 + (rng() - 0.5) * 18,
+      w: 58 + row * 8 + rng() * 34,
+      h: 10 + row * 2.4 + rng() * 6,
+      shade: 0.06 + rng() * 0.12,
+      wet: rng() > 0.45,
+    };
+  });
+
+  const BOKEH_WARM = Array.from({ length: 22 }, () => ({
+    x: rng() * W,
+    y: 180 + rng() * 1180,
+    r: 22 + rng() * 68,
+    op: 0.05 + rng() * 0.14,
+    ph: rng() * Math.PI * 2,
+    isWarm: rng() > 0.42,
+  }));
+
+  const DUST_MOTES = Array.from({ length: 42 }, () => ({
+    x: rng() * 560,
+    y: 420 + rng() * 880,
+    r: 1.1 + rng() * 2.7,
+    vx: 10 + rng() * 16,
+    vy: -14 - rng() * 22,
+    ph: rng() * Math.PI * 2,
+  }));
+
+  const CRIMSON_PETALS = Array.from({ length: 34 }, (_, i) => ({
+    delay: (i / 34) * 1.45,
+    oy: (rng() - 0.5) * 110,
+    ox: (rng() - 0.5) * 60,
+    sz: 5.5 + rng() * 10.5,
+    vx: 95 + rng() * 195,
+    vy: -65 + rng() * 155,
+    sway: 24 + rng() * 44,
+    ph: rng() * Math.PI * 2,
+    rot0: rng() * Math.PI * 2,
+    rsp: (rng() - 0.5) * 3.8,
+    hue: rng() > 0.25 ? [196, 56, 68] : [234, 152, 92],
+  }));
+
+  // ---------- Exact Whisper + 50ms RMS-Synced Lyrics (Zero Overlaps) ----------
+  const LINES = [
+    {
+      s: 0.40, e: 2.84,
+      l1: ['Ke', 'is', 'baar', 'kyun', 'na'],
+      l2: ['main', 'bhi', 'had', 'kar', 'doon'],
+      w1: [0.40, 0.56, 0.80, 1.46, 1.70],
+      w2: [1.88, 2.05, 2.25, 2.50, 2.68],
+      emph: { 'had': 1 },
+      em: false,
+    },
+    {
+      s: 3.36, e: 5.58,
+      l1: ['Is', 'baar', 'kyun', 'na'],
+      l2: ['main', 'bhi', 'had', 'kar', 'doon'],
+      w1: [3.36, 3.60, 4.46, 4.62],
+      w2: [4.74, 4.86, 5.00, 5.16, 5.34],
+      emph: { 'baar': 1, 'had': 1 },
+      em: false,
+    },
+    {
+      s: 5.70, e: 6.86,
+      l1: ['Sun', 'le…', 'sun', 'le…'],
+      l2: [],
+      w1: [5.70, 5.88, 6.48, 6.66],
+      w2: [],
+      emph: { 'Sun': 1, 'sun': 1 },
+      em: true,
+    },
+    {
+      s: 7.20, e: 9.44,
+      l1: ['Ke', 'is', 'baar', 'kyun', 'na'],
+      l2: ['main', 'bhi', 'had', 'kar', 'doon'],
+      w1: [7.20, 7.36, 7.60, 8.06, 8.26],
+      w2: [8.44, 8.64, 8.80, 9.05, 9.25],
+      emph: { 'had': 1 },
+      em: false,
+    },
+    {
+      s: 10.10, e: 11.48,
+      l1: ['Khona', 'chahte', 'ho'],
+      l2: ['na', 'mujhe?'],
+      w1: [10.10, 10.50, 10.76],
+      w2: [10.90, 11.06],
+      emph: { 'Khona': 1, 'mujhe?': 1 },
+      em: true,
+    },
+    {
+      s: 11.84, e: 13.78,
+      l1: ['Aao…'],
+      l2: ['tumhari', 'madad', 'kar', 'doon.'],
+      w1: [11.84],
+      w2: [12.36, 12.90, 13.16, 13.30],
+      emph: { 'Aao…': 1, 'doon.': 1 },
+      em: false,
+    },
+  ];
+
+  // ---------- Dynamic Audio-Synced Camera State ----------
+  function getCamera(t) {
+    let zoom = 1.0;
+    let cx = 540;
+    let cy = 960;
+
+    if (t < 3.35) {
+      const p = easeInOut(t / 3.35);
+      zoom = lerp(1.00, 1.06, p);
+      cx = lerp(540, 522, p);
+      cy = lerp(960, 938, p);
+    } else if (t < 5.62) {
+      const p = easeInOut((t - 3.35) / 2.27);
+      zoom = lerp(1.06, 1.24, p);
+      cx = lerp(522, 505, p);
+      cy = lerp(938, 895, p);
+    } else if (t < 7.18) {
+      const p = easeInOut((t - 5.62) / 1.56);
+      zoom = lerp(1.24, 1.38, p);
+      cx = lerp(505, 452, p);
+      cy = lerp(930, 962, p);
+    } else if (t < 9.50) {
+      const p = easeInOut((t - 7.18) / 2.32);
+      zoom = lerp(1.38, 1.09, p);
+      cx = lerp(452, 548, p);
+      cy = lerp(962, 955, p);
+    } else if (t < 12.50) {
+      const p = easeInOut((t - 9.50) / 3.00);
+      zoom = lerp(1.09, 1.04, p);
+      cx = lerp(548, 558, p);
+      cy = lerp(932, 950, p);
+    } else {
+      const p = easeInOut((t - 12.50) / (DURATION - 12.50));
+      zoom = lerp(1.04, 0.985, p);
+      cx = lerp(558, 540, p);
+      cy = lerp(950, 982, p);
+    }
+
+    // Subtle organic handheld breathing sway
+    cx += Math.sin(t * 0.63) * 5.2 + Math.cos(t * 0.37) * 3.1;
+    cy += Math.cos(t * 0.51) * 3.8;
+    // Tiny emotional tremor on peak words
+    const flare = Math.exp(-Math.pow((t - 3.68) / 0.24, 2)) * 4.0
+                + Math.exp(-Math.pow((t - 13.32) / 0.22, 2)) * 3.2;
+    cy += Math.sin(t * 36) * flare * 0.4;
+    cx += Math.cos(t * 29) * flare * 0.3;
+
+    return { zoom, cx, cy };
+  }
+
+  function getLampStrength(t) {
+    // Warm gaslamp flickers intensely on "baar" (3.60s) and softens sadly toward end
+    const base = lerp(1.0, 0.66, smoothstep(7.2, 15.6, t));
+    const flicker = 0.04 * Math.sin(t * 11.4) + 0.025 * Math.cos(t * 23.7);
+    const baarPulse = 0.28 * Math.exp(-Math.pow((t - 3.68) / 0.26, 2));
+    const sunPulse = 0.14 * Math.exp(-Math.pow((t - 5.78) / 0.18, 2))
+                   + 0.14 * Math.exp(-Math.pow((t - 6.56) / 0.18, 2));
+    const dropDip = -0.18 * Math.exp(-Math.pow((t - 13.32) / 0.45, 2));
+    return clamp(base + flicker + baarPulse + sunPulse + dropDip, 0.42, 1.35);
+  }
+
+  // ---------- Sky, Clouds, Crescent Moon & Distant City ----------
+  function drawSky(t) {
+    const moodCool = smoothstep(7.2, 14.5, t);
+    const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y + 60);
+    sky.addColorStop(0.0, '#04060B');
+    sky.addColorStop(0.32, moodCool > 0.5 ? '#0A101C' : '#0B111E');
+    sky.addColorStop(0.68, `rgb(${Math.round(lerp(24, 18, moodCool))}, ${Math.round(lerp(33, 28, moodCool))}, ${Math.round(lerp(49, 44, moodCool))})`);
+    sky.addColorStop(1.0, `rgb(${Math.round(lerp(44, 30, moodCool))}, ${Math.round(lerp(52, 42, moodCool))}, ${Math.round(lerp(68, 60, moodCool))})`);
+    ctx.fillStyle = sky;
+    ctx.fillRect(-160, -160, W + 320, HORIZON_Y + 260);
+
+    // Subtle cold moon halo behind crescent
+    const moonX = 775 + Math.sin(t * 0.08) * 6;
+    const moonY = 258 + Math.cos(t * 0.06) * 4;
+    const halo = ctx.createRadialGradient(moonX, moonY, 18, moonX, moonY, 370);
+    halo.addColorStop(0.0, 'rgba(218, 228, 245, 0.24)');
+    halo.addColorStop(0.28, 'rgba(154, 178, 214, 0.12)');
+    halo.addColorStop(0.62, 'rgba(72, 92, 128, 0.045)');
+    halo.addColorStop(1.0, 'rgba(16, 24, 38, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 370, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Twinkling stars
+    for (const s of STARS) {
+      const tw = 0.45 + 0.55 * Math.sin(t * s.sp + s.ph);
+      ctx.fillStyle = `rgba(232, 238, 250, ${s.baseOp * tw})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Transparent destination-out Crescent Moon
+    ctx.drawImage(moonCanvas, moonX - 102, moonY - 102, 204, 204);
+
+    // Soft multi-puff billowing nocturnal clouds
+    for (const c of CLOUDS) {
+      const cx = ((c.x + t * c.spd + 320) % (W + 680)) - 340;
+      ctx.save();
+      ctx.translate(cx, c.y);
+      for (const p of c.puffs) {
+        const px = p.ox * c.w;
+        const py = p.oy * c.h;
+        const rx = p.rx * c.w;
+        const ry = p.ry * c.h;
+        const cg = ctx.createRadialGradient(px, py - ry * 0.2, 2, px, py, rx);
+        cg.addColorStop(0.0, `rgba(116, 134, 162, ${c.op})`);
+        cg.addColorStop(0.58, `rgba(54, 68, 92, ${c.op * 0.65})`);
+        cg.addColorStop(1.0, 'rgba(18, 26, 40, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Soft misty horizon haze
+    const mist = ctx.createLinearGradient(0, HORIZON_Y - 180, 0, HORIZON_Y + 45);
+    mist.addColorStop(0.0, 'rgba(120, 140, 170, 0)');
+    mist.addColorStop(0.65, 'rgba(92, 108, 134, 0.20)');
+    mist.addColorStop(1.0, 'rgba(16, 22, 34, 0.72)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(-160, HORIZON_Y - 180, W + 320, 230);
+
+    // Distant old city silhouette & faint domes across river
+    for (const b of SKYLINE) {
+      ctx.fillStyle = '#0D131E';
+      ctx.fillRect(b.x, HORIZON_Y - b.h, b.w, b.h + 18);
+      if (b.dome) {
+        ctx.beginPath();
+        ctx.arc(b.x + b.w * 0.5, HORIZON_Y - b.h, b.w * 0.38, Math.PI, 0);
+        ctx.fill();
+      }
+      for (const wn of b.wins) {
+        if (!wn.lit) continue;
+        const fl = 0.22 + 0.14 * Math.sin(t * 1.4 + wn.ph);
+        ctx.fillStyle = `rgba(226, 176, 108, ${fl})`;
+        ctx.fillRect(b.x + wn.ox * b.w, HORIZON_Y - b.h + wn.oy * b.h, 3.2, 4.5);
+      }
+    }
+  }
+
+  // ---------- Midnight River with Curved Bezier Wave Glints ----------
+  function drawRiver(t, lampStr) {
+    const wg = ctx.createLinearGradient(0, HORIZON_Y, 0, GROUND_Y + 12);
+    wg.addColorStop(0.0, '#101826');
+    wg.addColorStop(0.35, '#0B111C');
+    wg.addColorStop(1.0, '#070A12');
+    ctx.fillStyle = wg;
+    ctx.fillRect(-160, HORIZON_Y, W + 320, GROUND_Y - HORIZON_Y + 18);
+
+    // Soft glowing moon reflection column down river
+    const moonCol = ctx.createLinearGradient(775, HORIZON_Y, 775, GROUND_Y);
+    moonCol.addColorStop(0.0, 'rgba(196, 212, 238, 0.22)');
+    moonCol.addColorStop(0.5, 'rgba(130, 152, 188, 0.11)');
+    moonCol.addColorStop(1.0, 'rgba(72, 90, 118, 0.04)');
+    ctx.fillStyle = moonCol;
+    ctx.beginPath();
+    ctx.moveTo(735, HORIZON_Y);
+    ctx.lineTo(815, HORIZON_Y);
+    ctx.lineTo(890, GROUND_Y);
+    ctx.lineTo(665, GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft warm amber reflection streak from the streetlamp
+    const ampCol = ctx.createLinearGradient(LAMP_X + 18, HORIZON_Y + 20, LAMP_X + 18, GROUND_Y);
+    ampCol.addColorStop(0.0, `rgba(226, 154, 72, ${0.14 * lampStr})`);
+    ampCol.addColorStop(1.0, `rgba(226, 154, 72, ${0.03 * lampStr})`);
+    ctx.fillStyle = ampCol;
+    ctx.beginPath();
+    ctx.moveTo(LAMP_X - 24, HORIZON_Y + 20);
+    ctx.lineTo(LAMP_X + 60, HORIZON_Y + 20);
+    ctx.lineTo(LAMP_X + 150, GROUND_Y);
+    ctx.lineTo(LAMP_X - 80, GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Broken, staggered organic water wave glints (zero horizontal ladder!)
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 46; i++) {
+      const p = ((i * 0.6180339) % 1);
+      const y = HORIZON_Y + 10 + p * p * (GROUND_Y - HORIZON_Y - 18);
+      const side = ((i * 37) % 100) / 100 - 0.5;
+      const spread = 24 + p * 125;
+      const drift = Math.sin(t * (1.1 + p * 0.65) + i * 2.3) * (10 + p * 18);
+      const cx = 775 + side * spread * 1.9 + drift;
+      const halfSpan = 8 + ((i * 19) % 24) * (0.45 + p * 0.9);
+      const edgeFade = clamp(1 - Math.abs(cx - 775) / (spread * 1.45), 0.15, 1);
+      ctx.strokeStyle = `rgba(218, 232, 250, ${(0.07 + 0.11 * (1 - p * 0.5)) * edgeFade})`;
+      ctx.lineWidth = 0.8 + p * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - halfSpan, y);
+      ctx.quadraticCurveTo(
+        cx, y + Math.sin(t * 1.9 + i * 1.4) * (1.8 + p * 3.0),
+        cx + halfSpan, y + Math.cos(t * 1.3 + i) * 1.1
+      );
+      ctx.stroke();
+
+      // Subtle warm amber lamp reflections on left water
+      if (i % 4 === 0) {
+        const lx = LAMP_X + 18 + Math.sin(t * 1.2 + i * 2.7) * 46 + (side * 60);
+        const lh = 10 + ((i * 13) % 20) * (0.5 + p * 0.65);
+        ctx.strokeStyle = `rgba(242, 182, 102, ${(0.06 + 0.08 * (1 - p)) * lampStr})`;
+        ctx.lineWidth = 1.0 + p * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(lx - lh, y + 3);
+        ctx.quadraticCurveTo(lx, y + 4 * Math.cos(t * 1.5 + i), lx + lh, y + 3);
+        ctx.stroke();
+      }
+    }
+
+    // Soft floating nocturnal bank mist separating river from promenade
+    const fog = ctx.createLinearGradient(0, HORIZON_Y - 12, 0, GROUND_Y - 8);
+    fog.addColorStop(0.0, 'rgba(128, 148, 178, 0.22)');
+    fog.addColorStop(0.55, 'rgba(42, 56, 78, 0.16)');
+    fog.addColorStop(1.0, 'rgba(14, 20, 32, 0.38)');
+    ctx.fillStyle = fog;
+    ctx.fillRect(-160, HORIZON_Y - 12, W + 320, GROUND_Y - HORIZON_Y + 6);
+  }
+
+  // ---------- Promenade Railing & Rain-Slicked Cobblestone Ground ----------
+  function drawRailing() {
+    const railTop = 1042;
+    const railMid = 1072;
+    ctx.fillStyle = '#0D121B';
+    ctx.fillRect(-160, GROUND_Y - 12, W + 320, 16);
+
+    // Subtle stone parapet lip
+    const stoneG = ctx.createLinearGradient(0, GROUND_Y - 26, 0, GROUND_Y + 4);
+    stoneG.addColorStop(0, '#2A3342');
+    stoneG.addColorStop(0.4, '#18202D');
+    stoneG.addColorStop(1, '#0C1018');
+    ctx.fillStyle = stoneG;
+    ctx.fillRect(-160, GROUND_Y - 24, W + 320, 26);
+
+    // Wrought iron top bars
+    ctx.strokeStyle = '#1D2533';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(-160, railTop);
+    ctx.lineTo(W + 160, railTop);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(182, 198, 224, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(-160, railTop - 2);
+    ctx.lineTo(W + 160, railTop - 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#161C27';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-160, railMid);
+    ctx.lineTo(W + 160, railMid);
+    ctx.stroke();
+
+    // Balusters + subtle ornate curved rings
+    for (let x = -80; x <= W + 120; x += 58) {
+      ctx.strokeStyle = '#151B26';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x, railTop);
+      ctx.lineTo(x, GROUND_Y - 20);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#1E2736';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + 29, railTop + 15, 11, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Thick stone piers
+    for (const px of [92, 995]) {
+      const pg = ctx.createLinearGradient(px - 22, 0, px + 22, 0);
+      pg.addColorStop(0, '#131924');
+      pg.addColorStop(0.38, '#2C3442');
+      pg.addColorStop(1, '#0D121A');
+      ctx.fillStyle = pg;
+      ctx.fillRect(px - 24, railTop - 16, 48, GROUND_Y - railTop + 18);
+      ctx.fillStyle = '#333D4E';
+      ctx.fillRect(px - 29, railTop - 24, 58, 12);
+    }
+  }
+
+  function drawGround(t, lampStr) {
+    const g = ctx.createLinearGradient(0, GROUND_Y, 0, H + 120);
+    g.addColorStop(0.0, '#141B26');
+    g.addColorStop(0.28, '#0D121B');
+    g.addColorStop(0.75, '#070A10');
+    g.addColorStop(1.0, '#04060A');
+    ctx.fillStyle = g;
+    ctx.fillRect(-160, GROUND_Y, W + 320, H - GROUND_Y + 260);
+
+    // Cobblestones with wet sheen
+    for (const c of COBBLES) {
+      ctx.fillStyle = `rgba(38, 48, 66, ${c.shade})`;
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 5);
+      ctx.fill();
+      if (c.wet) {
+        ctx.strokeStyle = `rgba(176, 198, 228, ${c.shade * 0.42})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(c.x + 8, c.y + 1.5);
+        ctx.lineTo(c.x + c.w - 10, c.y + 1.5);
+        ctx.stroke();
+      }
+    }
+
+    // Warm wet pool under streetlamp
+    const lampPool = ctx.createRadialGradient(LAMP_X + 72, GROUND_Y + 135, 16, LAMP_X + 95, GROUND_Y + 175, 430);
+    lampPool.addColorStop(0.0, `rgba(232, 166, 84, ${0.34 * lampStr})`);
+    lampPool.addColorStop(0.45, `rgba(198, 124, 58, ${0.14 * lampStr})`);
+    lampPool.addColorStop(1.0, 'rgba(30, 20, 12, 0)');
+    ctx.fillStyle = lampPool;
+    ctx.beginPath();
+    ctx.ellipse(LAMP_X + 85, GROUND_Y + 150, 440, 210, -0.05, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cool moonlight sheen puddle on right & foreground
+    const coolPool = ctx.createRadialGradient(730, GROUND_Y + 265, 18, 700, GROUND_Y + 300, 420);
+    coolPool.addColorStop(0.0, 'rgba(150, 178, 218, 0.16)');
+    coolPool.addColorStop(0.55, 'rgba(92, 118, 160, 0.08)');
+    coolPool.addColorStop(1.0, 'rgba(14, 22, 34, 0)');
+    ctx.fillStyle = coolPool;
+    ctx.beginPath();
+    ctx.ellipse(700, GROUND_Y + 280, 430, 185, 0.04, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle shimmering puddle reflection of the crescent moon in the foreground
+    const pMoon = smoothstep(13.0, 15.2, t);
+    const pr = ctx.createRadialGradient(640, 1545, 6, 640, 1545, 145);
+    pr.addColorStop(0.0, `rgba(186, 208, 240, ${0.11 + pMoon * 0.09})`);
+    pr.addColorStop(1.0, 'rgba(18, 26, 40, 0)');
+    ctx.fillStyle = pr;
+    ctx.beginPath();
+    ctx.ellipse(640, 1545, 165, 58, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expanding raindrop puddle ripples
+    for (const rp of RIPPLES) {
+      const cyc = ((t + rp.phase) % rp.period) / rp.period;
+      if (cyc > 0.88) continue;
+      const a = (1 - cyc / 0.88) * rp.op;
+      const rad = 4 + cyc * rp.maxR;
+      ctx.strokeStyle = rp.x < 480
+        ? `rgba(244, 198, 128, ${a * lampStr})`
+        : `rgba(192, 212, 240, ${a})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(rp.x, rp.y, rad, rad * 0.30, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Extra emotional puddle pulse during "Sun le… sun le…"
+    for (const pt of [5.72, 6.50]) {
+      const dt = t - pt;
+      if (dt > 0 && dt < 1.35) {
+        const p = dt / 1.35;
+        ctx.strokeStyle = `rgba(245, 204, 138, ${(1 - p) * 0.42})`;
+        ctx.lineWidth = 2.0 * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(425, 1235, 16 + p * 125, (16 + p * 125) * 0.28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // ---------- Wooden Bench + Open Leather Diary (DIEGETIC AVS #2) ----------
+  function drawBenchAndDiary(t, lampStr) {
+    ctx.save();
+    // Contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(BENCH_X, BENCH_Y + 42, 135, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cast iron legs
+    ctx.strokeStyle = '#18202B';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    for (const lx of [BENCH_X - 92, BENCH_X + 92]) {
+      ctx.beginPath();
+      ctx.moveTo(lx, BENCH_Y - 12);
+      ctx.quadraticCurveTo(lx - 10, BENCH_Y + 14, lx - 6, BENCH_Y + 40);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(lx, BENCH_Y - 68);
+      ctx.lineTo(lx - 6, BENCH_Y - 10);
+      ctx.stroke();
+    }
+
+    // Backrest wooden slats with warm amber rim highlight
+    for (let i = 0; i < 3; i++) {
+      const sy = BENCH_Y - 78 + i * 19;
+      const bg = ctx.createLinearGradient(0, sy, 0, sy + 14);
+      bg.addColorStop(0, `rgb(${Math.round(58 + 28 * lampStr)}, ${Math.round(44 + 14 * lampStr)}, ${Math.round(36 + 6 * lampStr)})`);
+      bg.addColorStop(1, '#1C1615');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(BENCH_X - 114, sy, 228, 13, 4);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(246, 198, 126, ${0.20 * lampStr})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(BENCH_X - 110, sy + 1.2);
+      ctx.lineTo(BENCH_X + 110, sy + 1.2);
+      ctx.stroke();
+    }
+
+    // Seat slats
+    const seatG = ctx.createLinearGradient(0, BENCH_Y - 18, 0, BENCH_Y + 4);
+    seatG.addColorStop(0, `rgb(${Math.round(68 + 32 * lampStr)}, ${Math.round(50 + 18 * lampStr)}, 38)`);
+    seatG.addColorStop(1, '#1A1311');
+    ctx.fillStyle = seatG;
+    ctx.beginPath();
+    ctx.roundRect(BENCH_X - 122, BENCH_Y - 18, 244, 18, 5);
+    ctx.fill();
+
+    // Open leather poetry diary resting on bench
+    const dx = BENCH_X - 58;
+    const dy = BENCH_Y - 22;
+    ctx.save();
+    ctx.translate(dx, dy);
+    ctx.rotate(-0.04);
+
+    // Leather cover & spine
+    ctx.fillStyle = '#381B1D';
+    ctx.beginPath();
+    ctx.roundRect(-42, -9, 84, 13, 3);
+    ctx.fill();
+    // Diegetic AVS #2: Gold embossed spine monogram
+    ctx.fillStyle = `rgba(242, 202, 126, ${0.65 + 0.15 * lampStr})`;
+    ctx.font = '600 7.5px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AVS', 0, -2.5);
+
+    // Left & right creamy pages
+    const pageLift = Math.sin(t * 2.2) * 3.5 + smoothstep(3.4, 4.2, t) * (1 - smoothstep(4.2, 5.2, t)) * 10;
+    ctx.fillStyle = '#DDD2BC';
+    ctx.beginPath();
+    ctx.moveTo(-36, -8);
+    ctx.quadraticCurveTo(-18, -16 - pageLift * 0.4, 0, -10);
+    ctx.lineTo(0, -1);
+    ctx.quadraticCurveTo(-18, -5, -36, -1);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ECE3D0';
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.quadraticCurveTo(18, -18 - pageLift, 36, -9);
+    ctx.lineTo(36, -2);
+    ctx.quadraticCurveTo(18, -6, 0, -1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Fluttering ink page turning dramatically on "baar" (3.65s) & finale (13.30s)
+    const flip1 = smoothstep(3.52, 4.32, t);
+    const flip2 = smoothstep(13.10, 14.05, t);
+    for (const fp of [flip1, flip2]) {
+      if (fp > 0.01 && fp < 0.99) {
+        const ang = lerp(0.18, Math.PI - 0.18, fp);
+        const px = Math.cos(ang) * 34;
+        const py = -10 - Math.sin(ang) * 26;
+        ctx.fillStyle = 'rgba(244, 236, 220, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.quadraticCurveTo(px * 0.5, py - 8, px, py);
+        ctx.lineTo(px * 0.96, py + 7);
+        ctx.quadraticCurveTo(px * 0.45, py + 2, 0, -2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Tiny crimson silk bookmark ribbon draping off edge
+    ctx.strokeStyle = '#B8424D';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(2, -9);
+    ctx.quadraticCurveTo(6 + Math.sin(t * 2.8) * 3, 2, 3 + Math.sin(t * 2.8 + 0.6) * 5, 16);
+    ctx.stroke();
+
+    // Resting brass fountain pen beside diary
+    ctx.strokeStyle = '#C9A46B';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(46, -12);
+    ctx.lineTo(80, -9);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Closed umbrella resting gently on the right side of bench after 13.8s
+    const laidUmbrella = smoothstep(13.65, 14.55, t);
+    if (laidUmbrella > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = laidUmbrella;
+      ctx.translate(BENCH_X + 68, BENCH_Y - 19);
+      ctx.rotate(-0.14);
+      ctx.fillStyle = '#1B2330';
+      ctx.beginPath();
+      ctx.moveTo(-64, 0);
+      ctx.quadraticCurveTo(10, -12, 74, -2);
+      ctx.lineTo(74, 4);
+      ctx.quadraticCurveTo(10, 10, -64, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#B68952';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-64, 2);
+      ctx.lineTo(-82, 4);
+      ctx.arc(-88, -2, 6, Math.PI * 0.4, Math.PI * 1.4, true);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // ---------- Wrought-Iron Streetlamp + Feathered Shafts (DIEGETIC AVS #1) ----------
+  function drawStreetlamp(t, lampStr) {
+    // Pole base
+    ctx.save();
+    const poleG = ctx.createLinearGradient(LAMP_X - 16, 0, LAMP_X + 16, 0);
+    poleG.addColorStop(0, '#0E131B');
+    poleG.addColorStop(0.55, '#2C3442');
+    poleG.addColorStop(1, '#121822');
+    ctx.fillStyle = poleG;
+    ctx.beginPath();
+    ctx.moveTo(LAMP_X - 24, GROUND_Y + 6);
+    ctx.lineTo(LAMP_X - 14, GROUND_Y - 96);
+    ctx.lineTo(LAMP_X + 14, GROUND_Y - 96);
+    ctx.lineTo(LAMP_X + 24, GROUND_Y + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Main shaft
+    ctx.fillRect(LAMP_X - 7.5, LAMP_HEAD_Y + 42, 15, GROUND_Y - LAMP_HEAD_Y - 134);
+
+    // Ornate scrollwork collar & bracket
+    ctx.strokeStyle = '#242C38';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(LAMP_X, LAMP_HEAD_Y + 86);
+    ctx.quadraticCurveTo(LAMP_X + 40, LAMP_HEAD_Y + 66, LAMP_X + 44, LAMP_HEAD_Y + 34);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(LAMP_X - 24, LAMP_HEAD_Y + 74, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(LAMP_X + 26, LAMP_HEAD_Y + 98, 10, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Diegetic AVS #1: Heritage Brass Plaque bolted onto lamppost shaft
+    const py = 868;
+    const pg = ctx.createLinearGradient(LAMP_X - 25, py - 11, LAMP_X + 25, py + 11);
+    pg.addColorStop(0, '#6B4E2E');
+    pg.addColorStop(0.5, '#C49A5E');
+    pg.addColorStop(1, '#583E24');
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.roundRect(LAMP_X - 26, py - 11, 52, 22, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#2B1F12';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // Brass rivets
+    ctx.fillStyle = '#2B1F12';
+    ctx.beginPath();
+    ctx.arc(LAMP_X - 20, py, 1.8, 0, Math.PI * 2);
+    ctx.arc(LAMP_X + 20, py, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1E140B';
+    ctx.font = '700 11px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('A V S', LAMP_X, py + 0.5);
+
+    // Vintage lantern glass housing
+    const headG = ctx.createRadialGradient(LAMP_X, LAMP_HEAD_Y, 4, LAMP_X, LAMP_HEAD_Y, 38);
+    headG.addColorStop(0.0, '#FFF8E2');
+    headG.addColorStop(0.45, '#F5C469');
+    headG.addColorStop(0.85, '#B87234');
+    headG.addColorStop(1.0, 'rgba(130, 68, 22, 0.45)');
+    ctx.fillStyle = headG;
+    ctx.beginPath();
+    ctx.moveTo(LAMP_X - 28, LAMP_HEAD_Y - 24);
+    ctx.lineTo(LAMP_X + 28, LAMP_HEAD_Y - 24);
+    ctx.lineTo(LAMP_X + 20, LAMP_HEAD_Y + 34);
+    ctx.lineTo(LAMP_X - 20, LAMP_HEAD_Y + 34);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lantern roof & finial
+    ctx.fillStyle = '#141922';
+    ctx.beginPath();
+    ctx.moveTo(LAMP_X - 38, LAMP_HEAD_Y - 22);
+    ctx.lineTo(LAMP_X, LAMP_HEAD_Y - 56);
+    ctx.lineTo(LAMP_X + 38, LAMP_HEAD_Y - 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(LAMP_X, LAMP_HEAD_Y - 62, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(LAMP_X - 24, LAMP_HEAD_Y + 32, 48, 8);
+    // Mullion bars
+    ctx.strokeStyle = '#141922';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(LAMP_X - 10, LAMP_HEAD_Y - 24);
+    ctx.lineTo(LAMP_X - 7, LAMP_HEAD_Y + 34);
+    ctx.moveTo(LAMP_X + 10, LAMP_HEAD_Y - 24);
+    ctx.lineTo(LAMP_X + 7, LAMP_HEAD_Y + 34);
+    ctx.stroke();
+
+    // Soft multi-layer volumetric feathered light glow & shafts (additive!)
+    ctx.globalCompositeOperation = 'lighter';
+    const glowR = 260 * (0.9 + 0.1 * lampStr);
+    const halo = ctx.createRadialGradient(LAMP_X, LAMP_HEAD_Y + 6, 10, LAMP_X, LAMP_HEAD_Y + 6, glowR);
+    halo.addColorStop(0.0, `rgba(255, 224, 152, ${0.42 * lampStr})`);
+    halo.addColorStop(0.32, `rgba(232, 162, 74, ${0.18 * lampStr})`);
+    halo.addColorStop(0.68, `rgba(186, 102, 42, ${0.055 * lampStr})`);
+    halo.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(LAMP_X, LAMP_HEAD_Y + 6, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ultra-soft feathered elliptical volumetric wash (zero hard polygon sides!)
+    for (const layer of [
+      { ox: 36, oy: 175, rx: 165, ry: 220, a: 0.12 },
+      { ox: 68, oy: 310, rx: 270, ry: 345, a: 0.095 },
+      { ox: 96, oy: 470, rx: 385, ry: 310, a: 0.068 },
+    ]) {
+      ctx.save();
+      ctx.translate(LAMP_X + layer.ox, LAMP_HEAD_Y + layer.oy);
+      ctx.scale(1, layer.ry / layer.rx);
+      const sg = ctx.createRadialGradient(0, -layer.rx * 0.28, 6, 0, 0, layer.rx);
+      sg.addColorStop(0.0, `rgba(252, 208, 132, ${layer.a * lampStr})`);
+      sg.addColorStop(0.42, `rgba(226, 152, 68, ${layer.a * 0.56 * lampStr})`);
+      sg.addColorStop(0.76, `rgba(186, 108, 46, ${layer.a * 0.18 * lampStr})`);
+      sg.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, layer.rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating warm dust motes inside the lantern cone
+    for (const d of DUST_MOTES) {
+      const mx = LAMP_X + ((d.x + t * d.vx) % 360) - 90;
+      const my = 560 + (((d.y + t * d.vy) % 620) + 620) % 620;
+      const dist = Math.hypot((mx - (LAMP_X + 70)) / 220, (my - 830) / 360);
+      if (dist > 1.0) continue;
+      const tw = 0.35 + 0.65 * Math.sin(t * 2.1 + d.ph);
+      ctx.fillStyle = `rgba(255, 224, 162, ${(1 - dist) * 0.42 * tw * lampStr})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Organic Breath Mist (Soft Feathered Radial Cloud Puffs) ----------
+  function drawBreathWisp(x, y, t, strength, dir = 1) {
+    if (strength <= 0.02) return;
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const cyc = ((t * 0.52 + i * 0.17) % 1.0);
+      const a = Math.sin(cyc * Math.PI) * 0.11 * strength;
+      const px = x + dir * (6 + cyc * 48) + Math.sin(t * 2.1 + i * 1.6) * (4 + cyc * 8);
+      const py = y - cyc * 32 - Math.cos(t * 1.7 + i) * 3;
+      const rad = 7 + cyc * 24;
+      const pg = ctx.createRadialGradient(px, py, 0, px, py, rad);
+      pg.addColorStop(0.0, `rgba(228, 236, 250, ${a})`);
+      pg.addColorStop(0.55, `rgba(196, 212, 236, ${a * 0.45})`);
+      pg.addColorStop(1.0, 'rgba(180, 198, 224, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Hero Characters (Minimalist Rounded-Coat @avs_alfaaz Style) ----------
+  function drawHer(t) {
+    // Location continuity: she slowly drifts further away down the wet promenade
+    const walkStart = smoothstep(0.0, 9.4, t);
+    const pauseMoment = smoothstep(9.4, 12.2, t);
+    const fadeExit = smoothstep(12.2, 16.0, t);
+
+    const x = 668 + walkStart * 96 + fadeExit * 112;
+    const baseY = GROUND_Y + 6 - walkStart * 16 - fadeExit * 22;
+    const scale = lerp(0.95, 0.78, walkStart * 0.65 + fadeExit * 0.35);
+    const alpha = 1.0;
+    const mistVeil = smoothstep(12.7, 15.8, t) * 0.72;
+    // During 9.46-11.5 she pauses & slightly glances back, unable to stay
+    const stepBob = Math.abs(Math.sin(t * 2.6)) * 3.5 * (1 - pauseMoment * 0.9);
+    const turnLook = smoothstep(9.8, 10.6, t) * (1 - smoothstep(12.0, 12.9, t));
+
+    ctx.save();
+    ctx.globalAlpha = lerp(1.0, 0.76, mistVeil);
+    ctx.translate(x, baseY - stepBob);
+    ctx.scale(scale, scale);
+
+    // Contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 4 + stepBob, 42, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boots
+    ctx.fillStyle = '#0D1118';
+    ctx.beginPath();
+    ctx.roundRect(-18, -14, 13, 18, 5);
+    ctx.roundRect(6, -14, 13, 18, 5);
+    ctx.fill();
+
+    // Tall rounded ivory-taupe trench coat
+    const coatG = ctx.createLinearGradient(-44, -230, 44, 0);
+    coatG.addColorStop(0.0, '#6B717F');
+    coatG.addColorStop(0.45, '#41495A');
+    coatG.addColorStop(1.0, '#1D2432');
+    ctx.fillStyle = coatG;
+    ctx.beginPath();
+    ctx.moveTo(-24, -238);
+    ctx.bezierCurveTo(-48, -172, -56, -78, -48, -10);
+    ctx.quadraticCurveTo(0, -2, 48, -10);
+    ctx.bezierCurveTo(54, -84, 46, -174, 24, -238);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle cool moon rim on her right edge
+    ctx.strokeStyle = 'rgba(204, 222, 248, 0.42)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(24, -236);
+    ctx.bezierCurveTo(46, -172, 52, -88, 46, -14);
+    ctx.stroke();
+
+    // Coat belt & faint fold lines
+    ctx.strokeStyle = 'rgba(26, 32, 44, 0.65)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-36, -142);
+    ctx.quadraticCurveTo(0, -135, 36, -142);
+    ctx.stroke();
+
+    // Small dark folded umbrella carried at side
+    ctx.strokeStyle = '#141923';
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(32, -136);
+    ctx.lineTo(44, -46);
+    ctx.stroke();
+
+    // Left hand trailing slightly back holding end of crimson thread
+    const hx = -36 - turnLook * 10;
+    const hy = -152 + Math.sin(t * 2.0) * 3;
+    ctx.fillStyle = '#CBA48B';
+    ctx.beginPath();
+    ctx.arc(hx, hy, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Neck & softly shaded head (profile / half-turn back)
+    ctx.fillStyle = '#B8927A';
+    ctx.fillRect(-8, -262, 16, 26);
+
+    const faceG = ctx.createRadialGradient(-8 - turnLook * 6, -290, 6, 0, -288, 34);
+    faceG.addColorStop(0.0, '#E3C2AA');
+    faceG.addColorStop(0.68, '#B89077');
+    faceG.addColorStop(1.0, '#6E5042');
+    ctx.fillStyle = faceG;
+    ctx.beginPath();
+    ctx.ellipse(0, -288, 28, 32, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft downcast eye when she briefly glances back
+    if (turnLook > 0.15) {
+      ctx.save();
+      ctx.globalAlpha = turnLook * alpha;
+      ctx.strokeStyle = '#241816';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-16, -288);
+      ctx.quadraticCurveTo(-11, -285, -6, -288);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Tapered layered wind-swept hair strands (organic curves!)
+    ctx.fillStyle = '#12151C';
+    ctx.beginPath();
+    ctx.arc(4, -294, 30, Math.PI * 0.85, Math.PI * 2.25);
+    ctx.bezierCurveTo(36, -272, 46, -238, 60 + Math.sin(t * 2.4) * 10, -206);
+    ctx.quadraticCurveTo(34, -222, 14, -256);
+    ctx.quadraticCurveTo(-10, -268, -24, -278);
+    ctx.closePath();
+    ctx.fill();
+
+    // Thin tapered moon-lit hair rim strands fluttering in breeze
+    for (let s = 0; s < 4; s++) {
+      const sway = Math.sin(t * 2.9 + s * 0.9) * (9 + s * 3.5);
+      ctx.strokeStyle = `rgba(196, 214, 240, ${0.26 - s * 0.04})`;
+      ctx.lineWidth = 1.9 - s * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(18 + s * 3, -304 + s * 8);
+      ctx.bezierCurveTo(
+        38 + s * 5, -276 + s * 10,
+        52 + sway * 0.6, -240 + s * 12,
+        66 + sway, -198 + s * 14
+      );
+      ctx.stroke();
+    }
+
+    // Soft atmospheric fog halo enveloping her silhouette as she leaves (no ghostly X-ray!)
+    if (mistVeil > 0.02) {
+      const vg = ctx.createRadialGradient(0, -145, 20, 0, -145, 195);
+      vg.addColorStop(0.0, `rgba(18, 25, 38, ${mistVeil * 0.75})`);
+      vg.addColorStop(1.0, 'rgba(18, 25, 38, 0)');
+      ctx.fillStyle = vg;
+      ctx.beginPath();
+      ctx.ellipse(0, -145, 150, 210, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // World coordinates of her trailing hand for the crimson bond thread
+    return {
+      x: x + (-36 - turnLook * 10) * scale,
+      y: baseY - stepBob + (-152 + Math.sin(t * 2.0) * 3) * scale,
+      alpha,
+    };
+  }
+
+  function drawHim(t, lampStr) {
+    // He stands firm under the warm lamp; steps slightly back at the very end
+    const retreat = smoothstep(13.35, 15.8, t);
+    const x = 408 - retreat * 44;
+    const baseY = GROUND_Y + 8 - retreat * 8;
+    const breathe = Math.sin(t * 1.45) * 2.5;
+    // Head lowers gently during "had kar doon" then lifts with quiet heartbreak
+    const headTilt = 0.06 * smoothstep(3.4, 4.9, t) - 0.05 * smoothstep(5.8, 6.8, t) + 0.08 * smoothstep(10.0, 12.2, t);
+    // Umbrella tilts protectively toward empty right side at first, then straightens over himself!
+    const umbTilt = lerp(0.32, -0.02, smoothstep(7.25, 9.20, t));
+    const umbHold = 1 - smoothstep(13.35, 14.05, t);
+
+    ctx.save();
+    ctx.translate(x, baseY);
+
+    // Contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(0, 5, 52, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boots
+    ctx.fillStyle = '#090C12';
+    ctx.beginPath();
+    ctx.roundRect(-24, -18, 16, 22, 6);
+    ctx.roundRect(10, -18, 16, 22, 6);
+    ctx.fill();
+
+    // Tall rounded charcoal wool overcoat (warm amber key light on left!)
+    const coatG = ctx.createLinearGradient(-56, -268, 56, 0);
+    coatG.addColorStop(0.0, `rgb(${Math.round(52 + 28 * lampStr)}, ${Math.round(44 + 14 * lampStr)}, 44)`);
+    coatG.addColorStop(0.36, '#1E2532');
+    coatG.addColorStop(1.0, '#0D121A');
+    ctx.fillStyle = coatG;
+    ctx.beginPath();
+    ctx.moveTo(-30, -258 + breathe);
+    ctx.bezierCurveTo(-56, -190 + breathe, -62, -92, -52, -12);
+    ctx.quadraticCurveTo(0, -2, 54, -12);
+    ctx.bezierCurveTo(60, -96, 52, -190 + breathe, 30, -258 + breathe);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm golden rim along left coat edge from streetlamp
+    ctx.strokeStyle = `rgba(248, 198, 122, ${0.46 * lampStr})`;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-30, -256 + breathe);
+    ctx.bezierCurveTo(-54, -192 + breathe, -58, -104, -50, -16);
+    ctx.stroke();
+
+    // Coat lapel V-notch & subtle buttons
+    ctx.strokeStyle = 'rgba(110, 124, 150, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-14, -255 + breathe);
+    ctx.lineTo(0, -206 + breathe);
+    ctx.lineTo(14, -255 + breathe);
+    ctx.stroke();
+
+    // Crimson-threaded muffler scarf lifting smoothly in wind (organic tapered curves)
+    ctx.fillStyle = '#381B22';
+    ctx.beginPath();
+    ctx.roundRect(-28, -264 + breathe, 56, 22, 10);
+    ctx.fill();
+    const scSway = Math.sin(t * 2.5) * 14 + Math.cos(t * 1.4) * 6;
+    ctx.fillStyle = '#6E2632';
+    ctx.beginPath();
+    ctx.moveTo(-16, -248 + breathe);
+    ctx.bezierCurveTo(-36, -220, -56 - scSway * 0.4, -190, -76 - scSway, -148);
+    ctx.lineTo(-56 - scSway, -144);
+    ctx.bezierCurveTo(-40 - scSway * 0.3, -184, -24, -214, 0, -246 + breathe);
+    ctx.closePath();
+    ctx.fill();
+    // Fine gold-amber rim thread on scarf
+    ctx.strokeStyle = `rgba(240, 168, 118, ${0.42 * lampStr})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-16, -248 + breathe);
+    ctx.bezierCurveTo(-36, -220, -56 - scSway * 0.4, -190, -76 - scSway, -148);
+    ctx.stroke();
+
+    // Head (turned gently toward her on the right)
+    ctx.save();
+    ctx.translate(4, -296 + breathe);
+    ctx.rotate(headTilt);
+
+    // Neck
+    ctx.fillStyle = '#A87C63';
+    ctx.fillRect(-10, 16, 20, 26);
+
+    // Expressive shaded face
+    const fG = ctx.createRadialGradient(-14, -6, 6, 0, 0, 38);
+    fG.addColorStop(0.0, `rgb(${Math.round(234 + 14 * lampStr)}, ${Math.round(192 + 12 * lampStr)}, 156)`);
+    fG.addColorStop(0.58, '#B88468');
+    fG.addColorStop(1.0, '#624034');
+    ctx.fillStyle = fG;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 31, 36, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Organic dark hair swoop
+    ctx.fillStyle = '#11151C';
+    ctx.beginPath();
+    ctx.arc(-2, -10, 33, Math.PI * 0.90, Math.PI * 2.08);
+    ctx.quadraticCurveTo(22, -26, 4, -24);
+    ctx.quadraticCurveTo(-18, -22, -32, -8);
+    ctx.closePath();
+    ctx.fill();
+    // Soft warm lamp highlight across top hair strand
+    ctx.strokeStyle = `rgba(244, 198, 126, ${0.38 * lampStr})`;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(-6, -12, 31, Math.PI * 1.05, Math.PI * 1.62);
+    ctx.stroke();
+
+    // Eyes: blink gently around 2.4s, 6.2s, 11.7s; soft aching brows
+    const blink = (Math.abs(t - 2.45) < 0.09) || (Math.abs(t - 6.18) < 0.09) || (Math.abs(t - 11.70) < 0.11);
+    const lookDown = smoothstep(3.5, 4.9, t) * (1 - smoothstep(5.8, 6.9, t));
+    if (blink) {
+      ctx.strokeStyle = '#1B1312';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(6, -1);
+      ctx.quadraticCurveTo(13, 2, 20, -1);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#181110';
+      ctx.beginPath();
+      ctx.ellipse(13, -1 + lookDown * 3, 3.6, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Tiny luminous catchlight
+      ctx.fillStyle = 'rgba(255, 244, 214, 0.85)';
+      ctx.beginPath();
+      ctx.arc(12, -2.5 + lookDown * 3, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Melancholic angled brow
+    ctx.strokeStyle = '#221714';
+    ctx.lineWidth = 2.7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(5, -10);
+    ctx.quadraticCurveTo(13, -14, 22, -9);
+    ctx.stroke();
+
+    // Glistening quiet tear slipping down cheek during close-up & question
+    const tearP = smoothstep(5.95, 7.15, t);
+    if (tearP > 0 && t < 9.5) {
+      const ty = 4 + tearP * 20;
+      ctx.fillStyle = `rgba(220, 236, 255, ${(1 - tearP * 0.4) * 0.88})`;
+      ctx.beginPath();
+      ctx.ellipse(14, ty, 1.9, 3.4, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle aching half-smile mouth at "Aao… tumhari madad kar doon"
+    const smile = smoothstep(11.75, 13.4, t);
+    ctx.strokeStyle = '#563329';
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(6, 17);
+    ctx.quadraticCurveTo(13, 15.5 + smile * 4.5, 19, 17.5 - smile * 2);
+    ctx.stroke();
+
+    ctx.restore(); // end head
+
+    // Right hand extended forward cradling the crimson thread & keepsake ring
+    const handLift = smoothstep(7.2, 9.2, t) * 14 + smoothstep(11.8, 12.6, t) * 12;
+    const rhx = 46;
+    const rhy = -168 + breathe - handLift;
+    ctx.fillStyle = '#CCA083';
+    ctx.beginPath();
+    ctx.arc(rhx, rhy, 8.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Vintage rain umbrella held slightly behind/left so his face shines unobstructed
+    if (umbHold > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = umbHold;
+      ctx.translate(-22, -198 + breathe);
+      ctx.rotate(umbTilt * 0.92);
+      // Handle shaft behind coat shoulder
+      ctx.strokeStyle = '#24201E';
+      ctx.lineWidth = 4.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 34);
+      ctx.lineTo(0, -178);
+      ctx.stroke();
+      // Curved brass J-handle
+      ctx.strokeStyle = '#C69A5D';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 30);
+      ctx.lineTo(0, 44);
+      ctx.arc(-8, 44, 8, 0, Math.PI, false);
+      ctx.stroke();
+
+      // Umbrella canopy silhouette with warm underglow from lamp
+      const capG = ctx.createRadialGradient(-28, -148, 16, 0, -144, 128);
+      capG.addColorStop(0.0, '#2E3646');
+      capG.addColorStop(0.6, '#141A26');
+      capG.addColorStop(1.0, '#090D14');
+      ctx.fillStyle = capG;
+      ctx.beginPath();
+      ctx.moveTo(-118, -130);
+      ctx.quadraticCurveTo(0, -222, 118, -130);
+      ctx.quadraticCurveTo(78, -144, 40, -130);
+      ctx.quadraticCurveTo(0, -146, -40, -130);
+      ctx.quadraticCurveTo(-78, -144, -118, -130);
+      ctx.closePath();
+      ctx.fill();
+      // Rim highlight catching moonlight / streetlamp
+      ctx.strokeStyle = `rgba(244, 200, 134, ${0.42 * lampStr})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-118, -130);
+      ctx.quadraticCurveTo(0, -222, 118, -130);
+      ctx.stroke();
+      ctx.fillStyle = '#202634';
+      ctx.beginPath();
+      ctx.moveTo(-3, -180);
+      ctx.lineTo(3, -180);
+      ctx.lineTo(0, -202);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tiny animated rain bounce splashes along canopy top
+      for (let b = 0; b < 5; b++) {
+        const bp = ((t * 3.1 + b * 0.21) % 1.0);
+        if (bp > 0.35) continue;
+        const bx = -76 + b * 38;
+        const by = -174 + Math.pow(bx / 118, 2) * 34;
+        ctx.strokeStyle = `rgba(218, 232, 250, ${(1 - bp / 0.35) * 0.55})`;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(bx - 5, by - 2);
+        ctx.lineTo(bx - 10, by - 10 * (bp / 0.35));
+        ctx.moveTo(bx + 5, by - 2);
+        ctx.lineTo(bx + 10, by - 10 * (bp / 0.35));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Curly breath mist wisps during "Sun le… sun le…" & cool night sighs
+    const breathPow = 0.45
+      + 0.85 * Math.exp(-Math.pow((t - 5.90) / 0.6, 2))
+      + 0.80 * Math.exp(-Math.pow((t - 6.62) / 0.5, 2))
+      + 0.55 * Math.exp(-Math.pow((t - 11.90) / 0.6, 2));
+    drawBreathWisp(x + 30, baseY - 278 + breathe, t, breathPow, 1);
+
+    return { x: x + rhx, y: baseY + rhy };
+  }
+
+  // ---------- Glowing Taut Crimson Silk Thread Connecting Them ----------
+  function drawCrimsonThread(t, handA, handB) {
+    // At t=12.15s it slips gently loose; at t=13.30s it bursts cleanly away in the wind!
+    const snapT = 12.18;
+    const tense = smoothstep(0.5, 9.4, t);
+    const vib = Math.sin(t * (18 + tense * 16)) * (2.8 + tense * 5.0)
+              * (0.4 + 0.6 * Math.exp(-Math.pow((t - 3.68) / 0.4, 2)));
+
+    ctx.save();
+    if (t < snapT) {
+      const sag = lerp(42, 4, tense) + vib;
+      const mx = (handA.x + handB.x) * 0.5;
+      const my = (handA.y + handB.y) * 0.5 + sag;
+
+      // Soft warm crimson aura
+      ctx.strokeStyle = `rgba(214, 68, 82, ${0.26 + tense * 0.25})`;
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(handA.x, handA.y);
+      ctx.quadraticCurveTo(mx, my, handB.x, handB.y);
+      ctx.stroke();
+
+      // Core silk strand
+      ctx.strokeStyle = `rgba(244, 118, 124, ${0.86})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(handA.x, handA.y);
+      ctx.quadraticCurveTo(mx, my, handB.x, handB.y);
+      ctx.stroke();
+
+      // Glowing tension ember bead at center
+      const pulse = 0.55 + 0.45 * Math.sin(t * 7.2);
+      const rg = ctx.createRadialGradient(mx, my - sag * 0.48, 0, mx, my - sag * 0.48, 16 + tense * 12);
+      rg.addColorStop(0, `rgba(255, 212, 188, ${0.78 * pulse})`);
+      rg.addColorStop(0.5, `rgba(212, 68, 82, ${0.42 * tense})`);
+      rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(mx, my - sag * 0.48, 22, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Unspooling silk curling away toward the right mist after he lets go
+      const dt = t - snapT;
+      const alpha = clamp(1 - dt / 2.6, 0, 1);
+      if (alpha > 0.01) {
+        const driftX = dt * 155;
+        ctx.strokeStyle = `rgba(232, 92, 102, ${0.78 * alpha})`;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(handA.x + driftX * 0.65, handA.y - dt * 22);
+        ctx.bezierCurveTo(
+          handA.x + 70 + driftX * 0.85, handA.y - 45 + Math.sin(t * 5.2) * 28,
+          handB.x - 50 + driftX * 0.4, handB.y + 38 + Math.cos(t * 4.4) * 24,
+          handB.x + driftX * 0.15, handB.y
+        );
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- Crimson Silk Petals & Ember Release (13.20 -> 16.03s) ----------
+  function drawCrimsonPetals(t, originX, originY) {
+    if (t < 13.05) return;
+    ctx.save();
+    for (const p of CRIMSON_PETALS) {
+      const dt = t - (13.05 + p.delay);
+      if (dt < 0 || dt > 3.6) continue;
+      const px = originX + p.ox + p.vx * dt + Math.sin(t * 2.6 + p.ph) * p.sway * Math.min(1, dt * 0.7);
+      const py = originY + p.oy + p.vy * dt + 42 * dt * dt;
+      const a = smoothstep(0.0, 0.18, dt) * (1 - smoothstep(2.1, 3.5, dt));
+      if (a <= 0.01) continue;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(p.rot0 + dt * p.rsp);
+      ctx.fillStyle = `rgba(${p.hue[0]}, ${p.hue[1]}, ${p.hue[2]}, ${a * 0.86})`;
+      // Organic teardrop petal
+      ctx.beginPath();
+      ctx.moveTo(0, -p.sz);
+      ctx.bezierCurveTo(p.sz * 0.85, -p.sz * 0.3, p.sz * 0.65, p.sz * 0.8, 0, p.sz);
+      ctx.bezierCurveTo(-p.sz * 0.65, p.sz * 0.8, -p.sz * 0.85, -p.sz * 0.3, 0, -p.sz);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // One lonely final crimson petal landing on the crescent moon puddle (14.4 -> 16.03s)
+    const fp = clamp((t - 14.15) / 1.45, 0, 1);
+    if (fp > 0) {
+      const lx = 640 + Math.sin(fp * 4.5) * 44 * (1 - fp);
+      const ly = lerp(1120, 1545, 1 - Math.pow(1 - fp, 2.2));
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(fp * 1.4);
+      ctx.fillStyle = `rgba(204, 58, 72, ${0.88})`;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.bezierCurveTo(9, -3, 7, 8, 0, 10);
+      ctx.bezierCurveTo(-7, 8, -9, -3, 0, -10);
+      ctx.fill();
+      ctx.restore();
+      if (fp >= 0.96) {
+        const rp = (t - 15.52) / 0.8;
+        if (rp > 0) {
+          ctx.strokeStyle = `rgba(232, 166, 178, ${clamp(1 - rp, 0, 1) * 0.55})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(640, 1545, 12 + rp * 92, (12 + rp * 92) * 0.28, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- Shallow-DOF Macro Insert: His Open Palm + Engraved AVS Ring #3 ----------
+  function drawMacroHandInsert(t) {
+    // Location-continuous blurred bokeh world (same lamp warm gold + moonlight blue rain!)
+    const alpha = fadeEnv(t, 9.48, 12.68, 0.34, 0.42);
+    if (alpha <= 0.01) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Soft defocused nocturnal gradient backdrop matching the promenade behind him
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0.0, '#1B1614');
+    bg.addColorStop(0.32, '#101520');
+    bg.addColorStop(0.75, '#090E18');
+    bg.addColorStop(1.0, '#05070D');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Rich warm & cool out-of-focus streetlamp/rain bokeh orbs
+    for (const b of BOKEH_WARM) {
+      const bx = b.x + Math.sin(t * 0.45 + b.ph) * 14;
+      const by = b.y + Math.cos(t * 0.35 + b.ph) * 12;
+      const og = ctx.createRadialGradient(bx, by, b.r * 0.1, bx, by, b.r);
+      if (b.isWarm) {
+        og.addColorStop(0.0, `rgba(248, 192, 108, ${b.op})`);
+        og.addColorStop(0.7, `rgba(218, 134, 62, ${b.op * 0.5})`);
+      } else {
+        og.addColorStop(0.0, `rgba(176, 202, 240, ${b.op * 0.85})`);
+        og.addColorStop(0.7, `rgba(104, 132, 178, ${b.op * 0.4})`);
+      }
+      og.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = og;
+      ctx.beginPath();
+      ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Warm streetlamp glow halo in upper-left background linking directly to the bridge scene
+    const lampHalo = ctx.createRadialGradient(235, 420, 20, 235, 420, 440);
+    lampHalo.addColorStop(0.0, 'rgba(248, 198, 114, 0.22)');
+    lampHalo.addColorStop(0.45, 'rgba(216, 140, 62, 0.085)');
+    lampHalo.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = lampHalo;
+    ctx.beginPath();
+    ctx.arc(235, 420, 440, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft defocused diagonal moonlight rain streaks behind hands
+    ctx.strokeStyle = 'rgba(198, 218, 248, 0.09)';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 24; i++) {
+      const rx = ((i * 97 + 40) % (W + 160)) - 80;
+      const ry = ((i * 211 + t * 540) % (H + 220)) - 110;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 18, ry + 110);
+      ctx.stroke();
+    }
+
+    // Center hero prop: Brass Keepsake Ring resting on a sleek sculptural rain-damp dark wool coat fold & open cradled hand
+    const openP = smoothstep(10.85, 12.45, t);
+    const slipP = smoothstep(11.95, 12.68, t);
+    const handX = 540 + Math.sin(t * 0.9) * 4;
+    const handY = 930 + Math.cos(t * 0.7) * 4;
+
+    ctx.save();
+    ctx.translate(handX, handY);
+
+    // Sculptural dark wool cuff entering from lower-left
+    const cuffG = ctx.createLinearGradient(-560, 140, -140, 320);
+    cuffG.addColorStop(0, '#0C1119');
+    cuffG.addColorStop(0.6, '#1B2433');
+    cuffG.addColorStop(1, '#101622');
+    ctx.fillStyle = cuffG;
+    ctx.beginPath();
+    ctx.moveTo(-640, 290);
+    ctx.quadraticCurveTo(-410, 195, -210, 118);
+    ctx.lineTo(-165, 240);
+    ctx.quadraticCurveTo(-360, 345, -565, 455);
+    ctx.closePath();
+    ctx.fill();
+    // Subtle warm edge glint from streetlamp on wool cuff
+    ctx.strokeStyle = 'rgba(244, 194, 122, 0.34)';
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(-610, 282);
+    ctx.quadraticCurveTo(-410, 194, -210, 118);
+    ctx.stroke();
+
+    // Brass button detail on wool cuff
+    ctx.fillStyle = '#9C7540';
+    ctx.beginPath();
+    ctx.arc(-260, 185, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#DFBA76';
+    ctx.beginPath();
+    ctx.arc(-262, 183, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Seamless cupped hand drawn as ONE continuous shaded silhouette (organic curved wrist -> palm -> curled fingertips!)
+    const palmG = ctx.createRadialGradient(-45, 75, 24, 30, 120, 280);
+    palmG.addColorStop(0.0, '#EBC3A4');
+    palmG.addColorStop(0.45, '#C49172');
+    palmG.addColorStop(0.85, '#8A5C48');
+    palmG.addColorStop(1.0, '#5A3A2E');
+    ctx.fillStyle = palmG;
+    ctx.beginPath();
+    // Wrist join
+    ctx.moveTo(-210, 120);
+    // Thumb contour rising gently on top-left
+    ctx.bezierCurveTo(-165, 78, -110, 38, -42, 34);
+    ctx.bezierCurveTo(6, 32, 30, 56, 8, 72);
+    // Inner webbing smoothly flowing into cupped palm
+    ctx.bezierCurveTo(-18, 86, 12, 92, 62, 82);
+    // Soft organic stacked curled fingers silhouette along right
+    ctx.bezierCurveTo(132, 70, 206, 62 - openP * 14, 244, 78 - openP * 12);
+    ctx.bezierCurveTo(266, 90 - openP * 10, 260, 112 - openP * 4, 224, 118);
+    ctx.bezierCurveTo(262, 124, 258, 150, 214, 158);
+    ctx.bezierCurveTo(228, 174, 206, 198, 152, 206);
+    // Lower palm curve sweeping gracefully back to wrist
+    ctx.bezierCurveTo(62, 222, -74, 232, -165, 238);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft anatomical highlights & shadow creases defining natural fingers
+    ctx.strokeStyle = 'rgba(255, 224, 192, 0.34)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-180, 102);
+    ctx.bezierCurveTo(-125, 58, -72, 40, -32, 38);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(72, 38, 28, 0.34)';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(88, 120);
+    ctx.quadraticCurveTo(155, 114, 216, 116);
+    ctx.moveTo(74, 156);
+    ctx.quadraticCurveTo(142, 152, 204, 156);
+    ctx.moveTo(-64, 146);
+    ctx.quadraticCurveTo(22, 128, 96, 166);
+    ctx.stroke();
+
+    // Soft realistic cast shadow directly beneath the resting brass ring
+    const ringX = 28 + slipP * 108;
+    const ringY = 48 - slipP * 76;
+    ctx.fillStyle = `rgba(38, 18, 14, ${0.48 * (1 - slipP * 0.7)})`;
+    ctx.beginPath();
+    ctx.ellipse(ringX + 6, ringY + 46, 74, 18, -0.05, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crimson silk ribbon wound loosely around brass keepsake ring & slipping away at 12s
+    const rRot = -0.14 + slipP * 0.42;
+    ctx.save();
+    ctx.translate(ringX, ringY);
+    ctx.rotate(rRot);
+
+    // Trailing silky ribbon drifting effortlessly rightward into midnight haze
+    ctx.strokeStyle = 'rgba(208, 66, 80, 0.40)';
+    ctx.lineWidth = 18;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(64, -6);
+    ctx.bezierCurveTo(
+      152, -46 + Math.sin(t * 3.8) * 18,
+      258, 26 + Math.cos(t * 3.1) * 24,
+      395 + slipP * 160, -18 + Math.sin(t * 4.2) * 32
+    );
+    ctx.stroke();
+    ctx.strokeStyle = '#D44B5A';
+    ctx.lineWidth = 8.5;
+    ctx.beginPath();
+    ctx.moveTo(64, -6);
+    ctx.bezierCurveTo(
+      152, -46 + Math.sin(t * 3.8) * 18,
+      258, 26 + Math.cos(t * 3.1) * 24,
+      395 + slipP * 160, -18 + Math.sin(t * 4.2) * 32
+    );
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 206, 198, 0.52)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(64, -8.5);
+    ctx.bezierCurveTo(
+      152, -48.5 + Math.sin(t * 3.8) * 18,
+      258, 23.5 + Math.cos(t * 3.1) * 24,
+      395 + slipP * 160, -20.5 + Math.sin(t * 4.2) * 32
+    );
+    ctx.stroke();
+
+    // Soft golden ambient aura around brass ring
+    const ringAura = ctx.createRadialGradient(0, 0, 26, 0, 0, 125);
+    ringAura.addColorStop(0.0, 'rgba(248, 208, 128, 0.28)');
+    ringAura.addColorStop(1.0, 'rgba(248, 208, 128, 0)');
+    ctx.fillStyle = ringAura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 125, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hero Brass Keepsake Ring / Band (rich metallic specular sheen)
+    const ringG = ctx.createLinearGradient(-86, -48, 86, 48);
+    ringG.addColorStop(0.0, '#5A3E1F');
+    ringG.addColorStop(0.28, '#F2CF88');
+    ringG.addColorStop(0.52, '#A27439');
+    ringG.addColorStop(0.80, '#FAE0A4');
+    ringG.addColorStop(1.0, '#4E3519');
+    ctx.strokeStyle = ringG;
+    ctx.lineWidth = 26;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 84, 44, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Outer hairline specular rim & inner shadow bevel
+    ctx.strokeStyle = 'rgba(255, 244, 210, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 97, 56, 0, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.stroke();
+    ctx.strokeStyle = '#382410';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 71, 31, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Diegetic AVS #3: Crisp engraved monogram dead-center on top brass band!
+    ctx.save();
+    ctx.fillStyle = '#2A1809';
+    ctx.font = '700 18px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('A V S', 0, -42);
+    ctx.fillStyle = 'rgba(255, 240, 198, 0.50)';
+    ctx.fillText('A V S', -0.8, -42.9);
+    ctx.restore();
+
+    // Crisp raindrop highlight rolling on upper-left rim
+    const glint = 0.55 + 0.45 * Math.sin(t * 5.2);
+    ctx.fillStyle = `rgba(255, 250, 232, ${0.88 * glint})`;
+    ctx.beginPath();
+    ctx.ellipse(-58, -32, 8.5, 3.4, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore(); // end ring
+    ctx.restore(); // end hand
+    ctx.restore();
+  }
+
+  // ---------- Atmospheric Diagonal Rain ----------
+  function drawRain(t, lampStr, isForeground) {
+    const arr = isForeground ? RAIN_FG : RAIN_BG;
+    const swell = 1.0 + 0.35 * Math.exp(-Math.pow((t - 3.68) / 0.8, 2))
+                - 0.25 * smoothstep(9.5, 11.4, t);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const r of arr) {
+      const y = ((r.y + t * r.spd) % (H + 220)) - 110;
+      const x = r.x - (y / H) * 145;
+      const inLamp = x > LAMP_X - 180 && x < LAMP_X + 340 && y > LAMP_HEAD_Y && y < GROUND_Y + 120;
+      if (inLamp) {
+        ctx.strokeStyle = `rgba(248, 206, 138, ${Math.min(0.45, r.op * 1.45 * lampStr * swell)})`;
+      } else {
+        ctx.strokeStyle = `rgba(196, 214, 240, ${r.op * swell})`;
+      }
+      ctx.lineWidth = r.lw;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - r.len * 0.14, y + r.len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Cinematic Vignette & Subtle Film Grain Breath ----------
+  function drawAtmosphereFinish(t) {
+    // Soft vertical edge vignette (never solid matte border — pure full-bleed!)
+    const v = ctx.createRadialGradient(540, 880, 320, 540, 960, 1260);
+    v.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
+    v.addColorStop(0.70, 'rgba(4, 6, 12, 0.24)');
+    v.addColorStop(1.0, 'rgba(3, 5, 9, 0.72)');
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle soft bottom atmospheric fade for safe-zone lyric readability
+    const bot = ctx.createLinearGradient(0, 1220, 0, H);
+    bot.addColorStop(0.0, 'rgba(4, 6, 11, 0)');
+    bot.addColorStop(0.45, 'rgba(4, 6, 11, 0.34)');
+    bot.addColorStop(1.0, 'rgba(3, 5, 9, 0.78)');
+    ctx.fillStyle = bot;
+    ctx.fillRect(0, 1220, W, H - 1220);
+
+    // Gentle opening breath & closing fade (never jarring cut-to-black)
+    const openFade = 1 - smoothstep(0.0, 0.42, t);
+    const endFade = smoothstep(15.25, DURATION, t) * 0.62;
+    const f = Math.max(openFade * 0.55, endFade);
+    if (f > 0.005) {
+      ctx.fillStyle = `rgba(3, 5, 9, ${f})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  // ---------- Crisp Reels Safe-Zone Kinetic Typography ----------
+  function drawLyricLine(words, times, y, t, lineAlpha, cfg) {
+    if (!words.length || lineAlpha <= 0.01) return;
+    const fontSize = cfg.fontSize || 50;
+    const style = cfg.em ? 'italic ' : '';
+    const font = `${style}500 ${fontSize}px Georgia, "Palatino Linotype", "Book Antiqua", serif`;
+    ctx.font = font;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    const gap = Math.round(fontSize * 0.29);
+    const widths = words.map(w => ctx.measureText(w).width);
+    const totalW = widths.reduce((a, b) => a + b, 0) + gap * (words.length - 1);
+    let cursorX = (W - totalW) * 0.5;
+
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      const wt = times[i];
+      const reveal = smoothstep(wt - 0.06, wt + 0.14, t);
+      const isEmph = !!(cfg.emph && cfg.emph[w]);
+      const isCurrent = t >= wt - 0.04 && (i === words.length - 1 || t < times[i + 1] + 0.08);
+      const liftY = (1 - reveal) * 12;
+      const a = lineAlpha * (0.09 + 0.91 * reveal);
+
+      if (a > 0.01) {
+        ctx.save();
+        // Soft deep shadow halo for effortless legibility over bright lamp / water highlights
+        ctx.shadowColor = isEmph && isCurrent ? 'rgba(208, 72, 82, 0.72)' : 'rgba(0, 0, 0, 0.92)';
+        ctx.shadowBlur = isEmph && isCurrent ? 22 : 16;
+        ctx.shadowOffsetY = 3;
+
+        if (isEmph && reveal > 0.25) {
+          ctx.fillStyle = isCurrent
+            ? `rgba(255, 224, 182, ${a})`
+            : `rgba(244, 186, 152, ${a})`;
+        } else {
+          ctx.fillStyle = isCurrent
+            ? `rgba(255, 251, 244, ${a})`
+            : `rgba(232, 226, 214, ${a * 0.92})`;
+        }
+        ctx.fillText(w, cursorX, y + liftY);
+        ctx.restore();
+      }
+      cursorX += widths[i] + gap;
+    }
+  }
+
+  function drawLyrics(t) {
+    for (const ln of LINES) {
+      const a = fadeEnv(t, ln.s, ln.e, 0.13, 0.17);
+      if (a <= 0.01) continue;
+
+      // Soft feathered ambient band strictly inside Instagram Reels safe zone (y=1330..1470)
+      const bandG = ctx.createRadialGradient(540, 1400, 30, 540, 1400, 420);
+      bandG.addColorStop(0.0, `rgba(4, 6, 12, ${0.46 * a})`);
+      bandG.addColorStop(1.0, 'rgba(4, 6, 12, 0)');
+      ctx.fillStyle = bandG;
+      ctx.beginPath();
+      ctx.ellipse(540, 1400, 430, 115, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Thin delicate hair-rule ornament gently breathing cleanly BELOW active lyric
+      const ruleW = 86 * a;
+      ctx.strokeStyle = `rgba(218, 174, 118, ${0.34 * a})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(540 - ruleW, 1484);
+      ctx.lineTo(540 + ruleW, 1484);
+      ctx.stroke();
+
+      if (ln.l2.length > 0) {
+        drawLyricLine(ln.l1, ln.w1, 1368, t, a, { emph: ln.emph, em: ln.em, fontSize: 50 });
+        drawLyricLine(ln.l2, ln.w2, 1428, t, a, { emph: ln.emph, em: ln.em, fontSize: 52 });
+      } else {
+        drawLyricLine(ln.l1, ln.w1, 1398, t, a, { emph: ln.emph, em: ln.em, fontSize: 56 });
+      }
+      break;
+    }
+  }
+
+  // ---------- Main Deterministic Render Entry ----------
+  function renderFrame(rawTime) {
+    const t = clamp(Number(rawTime) || 0, 0, DURATION);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#05070B';
+    ctx.fillRect(0, 0, W, H);
+
+    const cam = getCamera(t);
+    const lampStr = getLampStrength(t);
+
+    // 1. Living Full-Bleed Rain-Drenched Promenade World
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(cam.zoom, cam.zoom);
+    ctx.translate(-cam.cx, -cam.cy);
+
+    drawSky(t);
+    drawRiver(t, lampStr);
+    drawRailing();
+    drawGround(t, lampStr);
+    drawBenchAndDiary(t, lampStr);
+    drawStreetlamp(t, lampStr);
+    drawRain(t, lampStr, false);
+
+    const handB = drawHer(t);
+    const handA = drawHim(t, lampStr);
+    drawCrimsonThread(t, handA, handB);
+    drawCrimsonPetals(t, handA.x + 8, handA.y - 6);
+
+    drawRain(t, lampStr, true);
+    ctx.restore();
+
+    // 2. Shallow-DOF Macro Hand + Engraved AVS Ring Insert (same bokeh world!)
+    drawMacroHandInsert(t);
+
+    // 3. Soft vignette & atmospheric depth finish
+    drawAtmosphereFinish(t);
+
+    // 4. Exact RMS/Whisper-synced captions inside Reels Safe Zone
+    drawLyrics(t);
+  }
+
+  window.renderFrame = renderFrame;
+  window.seekTo = renderFrame;
+  window.getDuration = () => DURATION;
+
+  // Render initial deterministic frame (0.0s)
+  renderFrame(0);
+})();
+</script>
+</body>
+</html>
