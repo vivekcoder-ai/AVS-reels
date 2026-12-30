@@ -1,0 +1,1877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shaadi Mushkil Hai — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #06080d; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #06080d;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // =====================================================================
+      // AVS SCENE — shaadi_mushkil_hai.mp3 (Exact Duration: 19.667s)
+      // Source Short: yt:lHhQaJuB158 (1.0M views, 28K likes)
+      // Visual Concept: Monochrome-noir slate & silver mist elevated with
+      //   burnished antique brass/amber lamplight — 3 continuous living acts:
+      //
+      // TIMELINE (0.000s -> 19.667s, locked to ffprobe 19.667313s):
+      //   ACT I  (0.00s – 4.92s) | "The Balance of Two Doors"
+      //     - Tall rain-misted arched hall, feathered skylight shaft,
+      //       antique brass Taraazu scale suspended overhead.
+      //     - Left door: warm amber union (intertwined brass rings).
+      //     - Right door: frost-silver separation (cracked split ring).
+      //     - 0.28–1.22s | Shaadi mushkil hai (left pan dips heavy)
+      //     - 1.25–2.30s | Talaaq bhi mushkil hai (right pan drops + crack)
+      //     - 2.30–2.88s | Breath pause (text BLANK, rain suspends gently)
+      //     - 2.88–3.76s | Shaadi mushkil hai (repeat, figure walks closer)
+      //     - 3.79–4.82s | Talaaq bhi mushkil hai (repeat, deeper tilt)
+      //     - Diegetic AVS #1: Engraved on brass fulcrum medallion of scale.
+      //
+      //   ACT II-A (4.92s – 9.25s) | "Together vs. Alone at the Rain Window"
+      //     - Cross-dissolve into tall arched rain-streaked glass window,
+      //       destination-out crescent moon behind multi-puff clouds.
+      //     - 4.92–6.62s | Kisi ke saath rehna / bhi mushkil hai
+      //       (two rounded-coat figures close yet parted by glass crack,
+      //        warm curly bezier steam rising from sill cup/lantern)
+      //     - 6.62–6.82s | Micro breath pause (text BLANK)
+      //     - 6.82–9.12s | Aur tanha zindagi guzaarna / bhi mushkil hai
+      //       (right figure dissolves into silver mist; lone figure bows)
+      //     - Diegetic AVS #2: Fingertip condensation etch on wet glass pane.
+      //
+      //   ACT II-B (9.25s – 12.60s) | "Empty Cradle vs. Weight of Care"
+      //     - Smooth vertical camera pan down beside same arched window
+      //       to hand-carved wooden cradle under moonlight & warm candle.
+      //     - 9.38–10.72s | Be-aulaadi bhi mushkil hai
+      //       (empty cradle rocks slowly, lone draped shawl, dust snow)
+      //     - 10.75–12.48s| Aur aulaad ko paalna / bhi mushkil hai
+      //       (candle flares warm, figure kneels cradling swaddled shawl,
+      //        clock-dial shadow & sand hourglass show quiet burden)
+      //     - 12.48–12.86s| Dramatic breath pause (text BLANK)
+      //
+      //   ACT III (12.60s – 19.667s) | "Choose Your Hard — Forked Horizon"
+      //     - Full-bleed twilight-to-dawn crossroads landscape: misty hills,
+      //       amber horizon crest, destination-out crescent moon, wet
+      //       cobblestone forked road with curved bezier lantern glints.
+      //     - 12.86–15.22s| Aap ne sirf apni marzi ki / mushkil ko chunna hai
+      //       (traveler raises brass lantern, gazes left then right)
+      //     - 15.22–15.44s| Micro breath pause (text BLANK)
+      //     - 15.44–17.38s| Ke aap kis mushkil ke saath / reh sakte hain...
+      //       (traveler straightens, illuminates chosen path, steps ahead)
+      //     - 17.38–19.667s| Silent outro resonance (text BLANK, lingers warm)
+      //     - Diegetic AVS #3: Chiseled brass plaque on stone fork milestone.
+      // =====================================================================
+
+      const W = 1080, H = 1920, DURATION = 19.667;
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+      const SANS = '"Segoe UI", Arial, sans-serif';
+
+      // Deterministic PRNG (Mulberry32)
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
+      const easeOut = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const easeInOut = (u) => {
+        const x = clamp(u, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      const fadeEnv = (t, s, e, fin = 0.14, fout = 0.14) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+
+      // Pre-seeded deterministic particle & environment pools
+      const rng = mulberry32(202612301);
+
+      const DUST = Array.from({ length: 75 }, () => ({
+        x: rng() * W, y: rng() * H,
+        r: 1.0 + rng() * 2.8,
+        vx: (rng() - 0.5) * 18,
+        vy: -10 - rng() * 24,
+        phase: rng() * Math.PI * 2,
+        a: 0.12 + rng() * 0.42,
+      }));
+
+      const RAIN = Array.from({ length: 115 }, () => ({
+        x: rng() * W, y: rng() * H,
+        len: 42 + rng() * 98,
+        spd: 720 + rng() * 580,
+        a: 0.08 + rng() * 0.22,
+      }));
+
+      const PANE_DROPS = Array.from({ length: 48 }, () => ({
+        x: 205 + rng() * 670,
+        y: 250 + rng() * 880,
+        r: 2.2 + rng() * 4.5,
+        spd: 22 + rng() * 56,
+        phase: rng() * Math.PI * 2,
+      }));
+
+      const DISSOLVE_MOTES = Array.from({ length: 85 }, () => ({
+        ox: (rng() - 0.5) * 95,
+        oy: -rng() * 340,
+        vx: 42 + rng() * 145,
+        vy: -28 - rng() * 82,
+        r: 1.6 + rng() * 4.2,
+        delay: rng() * 0.45,
+        gold: rng() > 0.72,
+      }));
+
+      const STARS = Array.from({ length: 70 }, () => ({
+        x: rng() * W,
+        y: 60 + rng() * 620,
+        r: 0.7 + rng() * 2.1,
+        ph: rng() * Math.PI * 2,
+        a: 0.2 + rng() * 0.65,
+      }));
+
+      const EMBERS = Array.from({ length: 34 }, () => ({
+        ox: (rng() - 0.5) * 52,
+        spd: 35 + rng() * 68,
+        sway: 14 + rng() * 28,
+        ph: rng() * Math.PI * 2,
+        r: 1.4 + rng() * 2.8,
+        cycle: 2.6 + rng() * 2.4,
+      }));
+
+      // Organic jagged lightning fracture segments (no robotic uniform sawtooth)
+      const CRACKS = Array.from({ length: 18 }, (_, i) => ({
+        dx: (rng() - 0.5) * 34 + (i % 3 === 0 ? (i % 2 === 0 ? 16 : -16) : 0),
+        dy: 32 + rng() * 34,
+        branchLen: rng() > 0.55 ? 24 + rng() * 44 : 0,
+        branchDir: rng() > 0.5 ? 1 : -1,
+      }));
+
+      const CLOUDS = [
+        { cx: 210, cy: 360, s: 1.15, spd: 8 },
+        { cx: 790, cy: 420, s: 1.25, spd: -6 },
+        { cx: 520, cy: 290, s: 0.92, spd: 5 },
+        { cx: 140, cy: 520, s: 1.05, spd: 11 },
+        { cx: 880, cy: 560, s: 0.98, spd: -9 },
+      ];
+
+      // Subtle offscreen film grain pattern
+      const grainC = document.createElement('canvas');
+      grainC.width = 256; grainC.height = 256;
+      const gx = grainC.getContext('2d');
+      const gd = gx.createImageData(256, 256);
+      const gr = mulberry32(99173);
+      for (let i = 0; i < gd.data.length; i += 4) {
+        const v = Math.floor(gr() * 255);
+        gd.data[i] = v; gd.data[i + 1] = v; gd.data[i + 2] = v; gd.data[i + 3] = 15;
+      }
+      gx.putImageData(gd, 0, 0);
+
+      // Dedicated offscreen canvas for true transparent destination-out crescent moon
+      const moonC = document.createElement('canvas');
+      moonC.width = 260; moonC.height = 260;
+      const mctx = moonC.getContext('2d');
+      function renderCrescentToCache(glowColor) {
+        mctx.clearRect(0, 0, 260, 260);
+        mctx.save();
+        mctx.globalCompositeOperation = 'source-over';
+        const rad = 64;
+        const mg = mctx.createRadialGradient(118, 118, 10, 130, 130, rad);
+        mg.addColorStop(0, '#fffdf5');
+        mg.addColorStop(0.62, glowColor || '#dfe6f2');
+        mg.addColorStop(1, 'rgba(195,210,232,0.85)');
+        mctx.fillStyle = mg;
+        mctx.beginPath();
+        mctx.arc(130, 130, rad, 0, Math.PI * 2);
+        mctx.fill();
+        // Transparent crescent cutout — never a dark painted circle!
+        mctx.globalCompositeOperation = 'destination-out';
+        mctx.beginPath();
+        mctx.arc(154, 114, 54, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.restore();
+      }
+      renderCrescentToCache('#e6e9ef');
+
+      // Reusable organic helpers
+      function drawCloudCluster(cx, cy, s, alpha, tint) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+        const puffs = [
+          [-120, 12, 95], [-55, -22, 115], [30, -30, 125], [110, 8, 92], [18, 22, 108],
+        ];
+        for (const [px, py, pr] of puffs) {
+          const g = ctx.createRadialGradient(px, py - pr * 0.25, pr * 0.08, px, py, pr);
+          g.addColorStop(0, `rgba(${tint},${(alpha * 0.85).toFixed(3)})`);
+          g.addColorStop(0.55, `rgba(${tint},${(alpha * 0.36).toFixed(3)})`);
+          g.addColorStop(1, `rgba(${tint},0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawFeatheredShaft(xTop, yTop, wTop, xBot, yBot, wBot, rgb, peakAlpha) {
+        const layers = [
+          { scale: 1.45, mult: 0.22 },
+          { scale: 1.0,  mult: 0.42 },
+          { scale: 0.56, mult: 0.58 },
+        ];
+        for (const lay of layers) {
+          const wt = wTop * lay.scale;
+          const wb = wBot * lay.scale;
+          const grad = ctx.createLinearGradient(xTop, yTop, xBot, yBot);
+          grad.addColorStop(0, `rgba(${rgb},${(peakAlpha * lay.mult).toFixed(3)})`);
+          grad.addColorStop(0.45, `rgba(${rgb},${(peakAlpha * lay.mult * 0.62).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${rgb},0)`);
+          ctx.save();
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(xTop - wt * 0.5, yTop);
+          ctx.quadraticCurveTo(xTop + (xBot - xTop) * 0.5 - (wt + wb) * 0.26, (yTop + yBot) * 0.5, xBot - wb * 0.5, yBot);
+          ctx.lineTo(xBot + wb * 0.5, yBot);
+          ctx.quadraticCurveTo(xTop + (xBot - xTop) * 0.5 + (wt + wb) * 0.26, (yTop + yBot) * 0.5, xTop + wt * 0.5, yTop);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawCurlyWisp(x, y, h, phase, color, alpha, width) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(${color},${alpha.toFixed(3)})`;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        const sw1 = Math.sin(phase) * 18;
+        const sw2 = Math.cos(phase * 0.8 + 1.1) * 24;
+        const sw3 = Math.sin(phase * 0.65 + 2.3) * 16;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.bezierCurveTo(x + sw1, y - h * 0.28, x - sw2, y - h * 0.58, x + sw3, y - h * 0.84);
+        ctx.quadraticCurveTo(x + sw3 + sw1 * 0.5, y - h * 0.96, x + sw2 * 0.4, y - h);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawCrescentMoon(cx, cy, scale, glowRgb, glowAlpha) {
+        ctx.save();
+        // Multi-halo soft lunar bloom behind transparent cutout
+        const halo = ctx.createRadialGradient(cx, cy, 18 * scale, cx, cy, 240 * scale);
+        halo.addColorStop(0, `rgba(${glowRgb},${(glowAlpha * 0.58).toFixed(3)})`);
+        halo.addColorStop(0.32, `rgba(${glowRgb},${(glowAlpha * 0.22).toFixed(3)})`);
+        halo.addColorStop(1, `rgba(${glowRgb},0)`);
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 240 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(moonC, cx - 130 * scale, cy - 130 * scale, 260 * scale, 260 * scale);
+        ctx.restore();
+      }
+
+      // Tall minimalist rounded-coat character (matches @avs_alfaaz signature style!)
+      function drawFigure({
+        x, y, scale = 1, facing = 1, bow = 0, walkPhase = 0,
+        coat = '#181d26', trim = '#495466', rim = 'rgba(232,192,126,0.45)',
+        headTilt = 0, armRaise = 0, holdLantern = false, holdBundle = false,
+        kneel = false, alpha = 1, eyesClosed = false, t = 0, scarf = false,
+      }) {
+        if (alpha <= 0.005) return;
+        ctx.save();
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+        const bob = walkPhase ? Math.abs(Math.sin(walkPhase)) * -7 : Math.sin(t * 1.45) * -1.8;
+        ctx.translate(x, y + bob);
+        ctx.scale(scale * facing, scale);
+
+        // Soft ground contact shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 6, kneel ? 76 : 58, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const hipY = kneel ? -54 : -118;
+        const shY = kneel ? -174 : -248;
+
+        // Legs (tapered organic silhouette)
+        if (!kneel) {
+          const swing = walkPhase ? Math.sin(walkPhase) * 20 : 0;
+          ctx.fillStyle = '#0d1016';
+          for (const dir of [-1, 1]) {
+            const lx = dir * 16 + (dir === 1 ? swing : -swing);
+            ctx.beginPath();
+            ctx.moveTo(dir * 13, hipY + 10);
+            ctx.quadraticCurveTo(lx * 0.9, -48, lx, 0);
+            ctx.lineTo(lx - 13, 0);
+            ctx.quadraticCurveTo(lx * 0.8 - 10, -48, dir * 13 - 15, hipY + 10);
+            ctx.closePath();
+            ctx.fill();
+            // rounded boot
+            ctx.beginPath();
+            ctx.ellipse(lx - 4, 1, 15, 7, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = '#0d1016';
+          ctx.beginPath();
+          ctx.moveTo(-46, 0);
+          ctx.quadraticCurveTo(-56, -42, -16, -62);
+          ctx.lineTo(36, -54);
+          ctx.quadraticCurveTo(48, -14, 24, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Upper body bends gently with bow
+        ctx.save();
+        ctx.translate(0, hipY);
+        ctx.rotate(bow);
+        const relShY = shY - hipY;
+
+        // Rounded long coat body
+        const coatG = ctx.createLinearGradient(-56, relShY, 56, 36);
+        coatG.addColorStop(0, coat);
+        coatG.addColorStop(0.68, '#10141c');
+        coatG.addColorStop(1, '#090b10');
+        ctx.fillStyle = coatG;
+        ctx.beginPath();
+        ctx.moveTo(-36, relShY + 6);
+        ctx.quadraticCurveTo(-48, relShY + 68, -60, 42);
+        ctx.quadraticCurveTo(-4, 58, 56, 40);
+        ctx.quadraticCurveTo(46, relShY + 68, 36, relShY + 6);
+        ctx.quadraticCurveTo(0, relShY - 12, -36, relShY + 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle rim highlight along coat edge
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(35, relShY + 10);
+        ctx.quadraticCurveTo(45, relShY + 68, 54, 38);
+        ctx.stroke();
+
+        // Coat lapel seam & muted buttons
+        ctx.strokeStyle = trim;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(2, relShY + 12);
+        ctx.lineTo(4, 38);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(218,186,128,0.45)';
+        for (let b = 0; b < 3; b++) {
+          ctx.beginPath();
+          ctx.arc(10, relShY + 46 + b * 34, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Scarf / shawl flutter (optional for second silhouette or winter mood)
+        if (scarf) {
+          const fl = Math.sin(t * 2.1) * 12;
+          ctx.fillStyle = '#5c4b40';
+          ctx.beginPath();
+          ctx.moveTo(-26, relShY - 2);
+          ctx.quadraticCurveTo(2, relShY + 16, 26, relShY - 2);
+          ctx.quadraticCurveTo(32, relShY + 20, -24, relShY + 18);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(-18, relShY + 14);
+          ctx.bezierCurveTo(-36 + fl * 0.5, relShY + 52, -46 + fl, relShY + 86, -28 + fl * 1.1, relShY + 112);
+          ctx.lineTo(-14 + fl, relShY + 108);
+          ctx.bezierCurveTo(-28 + fl * 0.6, relShY + 80, -20 + fl * 0.4, relShY + 48, -6, relShY + 14);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Arm / held lantern or swaddled bundle
+        if (holdLantern) {
+          ctx.save();
+          ctx.translate(30, relShY + 22);
+          ctx.rotate(-0.42 - armRaise * 0.65);
+          ctx.strokeStyle = coat;
+          ctx.lineWidth = 19;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(26, 22, 54, 10);
+          ctx.stroke();
+          // Hand
+          ctx.fillStyle = '#c8a68a';
+          ctx.beginPath();
+          ctx.arc(58, 9, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          // Keep lantern plumb vertical using inverse rotation
+          ctx.translate(60, 14);
+          ctx.rotate(0.42 + armRaise * 0.65 - bow);
+          const sway = Math.sin(t * 2.2) * 0.08;
+          ctx.rotate(sway);
+          drawBrassLantern(0, 32, 1.0, t);
+          ctx.restore();
+        } else if (holdBundle) {
+          // Cradling warm swaddled shawl tightly near chest
+          ctx.save();
+          ctx.translate(22, relShY + 46);
+          const br = Math.sin(t * 1.7) * 2.2;
+          ctx.translate(0, br);
+          const bGrad = ctx.createRadialGradient(8, 0, 6, 12, 8, 44);
+          bGrad.addColorStop(0, '#f3e5cc');
+          bGrad.addColorStop(0.65, '#bfa584');
+          bGrad.addColorStop(1, '#7c654b');
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          ctx.ellipse(12, 6, 36, 22, -0.28, 0, Math.PI * 2);
+          ctx.fill();
+          // Tiny peaceful head peek
+          ctx.fillStyle = '#d8b498';
+          ctx.beginPath();
+          ctx.arc(34, -4, 13, 0, Math.PI * 2);
+          ctx.fill();
+          // Gently wrapping foreground hand & arm supporting bundle from below
+          ctx.strokeStyle = coat;
+          ctx.lineWidth = 14;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-4, -20);
+          ctx.quadraticCurveTo(-12, 16, 22, 22);
+          ctx.quadraticCurveTo(38, 22, 44, 12);
+          ctx.stroke();
+          ctx.fillStyle = '#c8a68a';
+          ctx.beginPath();
+          ctx.arc(44, 11, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.strokeStyle = coat;
+          ctx.lineWidth = 17;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(26, relShY + 20);
+          ctx.quadraticCurveTo(36, relShY + 62, 32, relShY + 102);
+          ctx.stroke();
+        }
+
+        // Neck & Warm shaded head
+        ctx.save();
+        ctx.translate(0, relShY - 4);
+        ctx.rotate(headTilt);
+        ctx.fillStyle = '#b99378';
+        ctx.fillRect(-9, -18, 18, 26);
+
+        const faceG = ctx.createRadialGradient(10, -52, 8, -2, -46, 40);
+        faceG.addColorStop(0, '#e3c0a3');
+        faceG.addColorStop(0.62, '#bc957a');
+        faceG.addColorStop(1, '#7c5d49');
+        ctx.fillStyle = faceG;
+        ctx.beginPath();
+        ctx.ellipse(0, -48, 31, 36, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Organic layered tapered hair
+        ctx.fillStyle = '#111319';
+        ctx.beginPath();
+        ctx.moveTo(-33, -44);
+        ctx.bezierCurveTo(-36, -92, 20, -104, 31, -60);
+        ctx.quadraticCurveTo(18, -76, 4, -72);
+        ctx.quadraticCurveTo(-16, -74, -22, -44);
+        ctx.closePath();
+        ctx.fill();
+        // Hair rim strand
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-18, -82);
+        ctx.quadraticCurveTo(8, -94, 28, -68);
+        ctx.stroke();
+
+        // Expressive minimal eyes (deterministic natural blink)
+        const blink = (t % 3.8 > 3.66) || eyesClosed;
+        ctx.strokeStyle = '#1f1814';
+        ctx.fillStyle = '#1f1814';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        if (blink) {
+          ctx.beginPath();
+          ctx.moveTo(6, -46); ctx.quadraticCurveTo(12, -43, 18, -46);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.ellipse(12, -46, 3.2, 4.1, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,248,230,0.8)';
+          ctx.beginPath();
+          ctx.arc(13.2, -47.6, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle brow curve
+        ctx.strokeStyle = '#1c1512';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(5, -56);
+        ctx.quadraticCurveTo(12, -59 + (bow > 0.08 ? 3 : 0), 20, -54);
+        ctx.stroke();
+
+        ctx.restore(); // head
+        ctx.restore(); // upper body
+        ctx.restore(); // figure
+      }
+
+      // Reusable glowing antique brass lantern (with curly heat wisps)
+      function drawBrassLantern(cx, cy, s, t) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+        const pulse = 0.88 + Math.sin(t * 5.2) * 0.08 + Math.sin(t * 11.7) * 0.04;
+
+        // Multi-layer warm volumetric bloom
+        const glow = ctx.createRadialGradient(0, 6, 4, 0, 6, 195 * pulse);
+        glow.addColorStop(0, 'rgba(255,228,162,0.72)');
+        glow.addColorStop(0.24, 'rgba(232,175,92,0.32)');
+        glow.addColorStop(0.58, 'rgba(182,124,52,0.10)');
+        glow.addColorStop(1, 'rgba(140,86,32,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 6, 195 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Handle bail wire
+        ctx.strokeStyle = '#7f6236';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, -32, 13, Math.PI, 0);
+        ctx.stroke();
+
+        // Lantern cap & base
+        ctx.fillStyle = '#2d2419';
+        ctx.beginPath();
+        ctx.moveTo(-18, -18); ctx.quadraticCurveTo(0, -34, 18, -18); ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(-16, 22, 32, 9);
+
+        // Glass core
+        const glassG = ctx.createLinearGradient(0, -18, 0, 22);
+        glassG.addColorStop(0, '#fff4cf');
+        glassG.addColorStop(0.55, '#f0be67');
+        glassG.addColorStop(1, '#c68332');
+        ctx.fillStyle = glassG;
+        ctx.fillRect(-13, -17, 26, 39);
+
+        // Teardrop candle flame inside
+        ctx.fillStyle = '#fffdf4';
+        ctx.beginPath();
+        ctx.moveTo(0, -8 - pulse * 3);
+        ctx.quadraticCurveTo(7, 5, 0, 12);
+        ctx.quadraticCurveTo(-7, 5, 0, -8 - pulse * 3);
+        ctx.fill();
+
+        // Brass vertical cage ribs
+        ctx.strokeStyle = '#533e22';
+        ctx.lineWidth = 2.2;
+        for (const rx of [-13, 0, 13]) {
+          ctx.beginPath(); ctx.moveTo(rx, -17); ctx.lineTo(rx, 22); ctx.stroke();
+        }
+        // Subtle rising curly heat wisp above cap
+        drawCurlyWisp(0, -34, 48, t * 2.5, '248,220,168', 0.16, 2.0);
+        ctx.restore();
+      }
+
+      // Reusable curved wedding/split ring ornament
+      function drawRing(cx, cy, r, color, cracked = false, sep = 0) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (!cracked) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          // Tiny highlight glint
+          ctx.strokeStyle = 'rgba(255,245,214,0.7)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r - 2.5, -2.2, -1.2);
+          ctx.stroke();
+        } else {
+          // Two halves pulling apart
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 6.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(-sep, -sep * 0.18, r, 0.72, Math.PI * 1.48);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(sep, sep * 0.18, r, -1.58, 0.62);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Subtle atmospheric dust particles
+      function drawDust(t, tintRgb, opacityMult) {
+        ctx.save();
+        for (const d of DUST) {
+          const x = (d.x + d.vx * t + W * 2) % W;
+          const y = (d.y + d.vy * t + H * 3) % H;
+          const tw = 0.6 + 0.4 * Math.sin(t * 2.1 + d.phase);
+          ctx.fillStyle = `rgba(${tintRgb},${(d.a * tw * opacityMult).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(x, y, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // ACT I (0.00s – 4.92s): THE BALANCE OF TWO DOORS (Taraazu Scale)
+      // =====================================================================
+      function renderAct1(t, alpha) {
+        if (alpha <= 0.005) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Subtle breathing push-in zoom
+        const zoom = 1.0 + smooth(t / 4.92) * 0.065;
+        ctx.translate(W / 2, H * 0.46);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-W / 2, -H * 0.46);
+
+        // Full-bleed monochrome-noir vaulted hall backdrop
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#090c12');
+        bg.addColorStop(0.32, '#141922');
+        bg.addColorStop(0.68, '#10141c');
+        bg.addColorStop(1, '#07090e');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle vertical stone ribs & arched vault framing
+        ctx.strokeStyle = 'rgba(180,192,210,0.06)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 6; i++) {
+          const px = 90 + i * 180;
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, 1280); ctx.stroke();
+        }
+
+        // Left warm door glow (Shaadi) & Right cold silver door glow (Talaaq)
+        const leftPulse = 0.72 + fadeEnv(t, 0.25, 1.25, 0.16, 0.24) * 0.48 + fadeEnv(t, 2.85, 3.80, 0.16, 0.24) * 0.56;
+        const rightPulse = 0.65 + fadeEnv(t, 1.22, 2.34, 0.16, 0.24) * 0.52 + fadeEnv(t, 3.76, 4.86, 0.16, 0.24) * 0.60;
+
+        // Left arched door (warm antique gold)
+        const ldG = ctx.createLinearGradient(230, 560, 230, 1180);
+        ldG.addColorStop(0, `rgba(232,178,96,${(0.34 * leftPulse).toFixed(3)})`);
+        ldG.addColorStop(0.6, `rgba(176,120,52,${(0.18 * leftPulse).toFixed(3)})`);
+        ldG.addColorStop(1, 'rgba(30,22,14,0.65)');
+        ctx.fillStyle = ldG;
+        ctx.beginPath();
+        ctx.moveTo(100, 1180);
+        ctx.lineTo(100, 740);
+        ctx.quadraticCurveTo(100, 555, 240, 555);
+        ctx.quadraticCurveTo(380, 555, 380, 740);
+        ctx.lineTo(380, 1180);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = `rgba(238,198,128,${(0.32 * leftPulse).toFixed(3)})`;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Left arched door inner wood panel molding & threshold glow
+        ctx.strokeStyle = `rgba(240,198,128,${(0.16 * leftPulse).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(124, 1172); ctx.lineTo(124, 748);
+        ctx.quadraticCurveTo(124, 582, 240, 582);
+        ctx.quadraticCurveTo(356, 582, 356, 748);
+        ctx.lineTo(356, 1172);
+        ctx.stroke();
+
+        // Right arched door (cool cracked silver mist)
+        const rdG = ctx.createLinearGradient(840, 560, 840, 1180);
+        rdG.addColorStop(0, `rgba(182,198,218,${(0.28 * rightPulse).toFixed(3)})`);
+        rdG.addColorStop(0.6, `rgba(98,114,138,${(0.14 * rightPulse).toFixed(3)})`);
+        rdG.addColorStop(1, 'rgba(14,18,26,0.72)');
+        ctx.fillStyle = rdG;
+        ctx.beginPath();
+        ctx.moveTo(700, 1180);
+        ctx.lineTo(700, 740);
+        ctx.quadraticCurveTo(700, 555, 840, 555);
+        ctx.quadraticCurveTo(980, 555, 980, 740);
+        ctx.lineTo(980, 1180);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = `rgba(195,212,232,${(0.26 * rightPulse).toFixed(3)})`;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        // Right arched door inner panel molding
+        ctx.strokeStyle = `rgba(195,215,238,${(0.14 * rightPulse).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(724, 1172); ctx.lineTo(724, 748);
+        ctx.quadraticCurveTo(724, 582, 840, 582);
+        ctx.quadraticCurveTo(956, 582, 956, 748);
+        ctx.lineTo(956, 1172);
+        ctx.stroke();
+
+        // Multi-layer feathered volumetric skylight shafts
+        drawFeatheredShaft(540, 60, 210, 540, 1320, 680, '206,216,232', 0.14);
+        drawFeatheredShaft(240, 560, 130, 310, 1320, 380, '240,192,118', 0.12 * leftPulse);
+        drawFeatheredShaft(840, 560, 130, 770, 1320, 360, '182,202,228', 0.10 * rightPulse);
+
+        // Wet stone floor horizon + gentle curved light reflection
+        const floorG = ctx.createLinearGradient(0, 1170, 0, H);
+        floorG.addColorStop(0, '#141922');
+        floorG.addColorStop(0.22, '#0d1118');
+        floorG.addColorStop(1, '#05070b');
+        ctx.fillStyle = floorG;
+        ctx.fillRect(0, 1170, W, H - 1170);
+
+        // Subtle curved puddle reflections on floor
+        for (let r = 0; r < 9; r++) {
+          const ry = 1205 + r * 26;
+          const rw = 120 - r * 7 + Math.sin(t * 2.2 + r) * 14;
+          ctx.strokeStyle = `rgba(232,190,122,${(0.11 - r * 0.009).toFixed(3)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(270 - rw, ry);
+          ctx.quadraticCurveTo(270, ry + Math.sin(t * 2.7 + r) * 4, 270 + rw, ry);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(190,208,230,${(0.10 - r * 0.008).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(810 - rw, ry);
+          ctx.quadraticCurveTo(810, ry - Math.sin(t * 2.4 + r) * 4, 810 + rw, ry);
+          ctx.stroke();
+        }
+
+        // Organic hairline fracture with forked micro-branches on "Talaaq"
+        const crackAmt = clamp(
+          smooth((t - 1.24) / 0.22) * (1 - 0.35 * smooth((t - 2.32) / 0.5)) +
+          smooth((t - 3.78) / 0.18) * 0.55,
+          0, 1
+        );
+        if (crackAmt > 0.01) {
+          ctx.save();
+          const drawFissure = (stroke, lw) => {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = lw;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            let cx = 540, cy = 442;
+            ctx.moveTo(cx, cy);
+            const steps = Math.ceil(crackAmt * CRACKS.length);
+            for (let i = 0; i < steps; i++) {
+              const c = CRACKS[i];
+              cx += c.dx * 0.72;
+              cy += c.dy * 0.62;
+              ctx.lineTo(cx, cy);
+              if (c.branchLen > 0) {
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(cx + c.branchDir * c.branchLen * 0.75, cy + c.branchLen * 0.42);
+                ctx.moveTo(cx, cy);
+              }
+            }
+            ctx.stroke();
+          };
+          const cGlow = (fadeEnv(t, 1.25, 2.20, 0.08, 0.4) + fadeEnv(t, 3.79, 4.70, 0.08, 0.4));
+          if (cGlow > 0.02) {
+            drawFissure(`rgba(218,120,104,${(0.22 * cGlow).toFixed(3)})`, 5.5);
+          }
+          drawFissure(`rgba(224,235,248,${(0.38 * crackAmt).toFixed(3)})`, 1.8);
+          ctx.restore();
+        }
+
+        // ---- HERO PROP: ANTIQUE BRASS TARAAZU (BALANCING SCALE) ----
+        // Tilt angle: negative = LEFT (Shaadi) dips heavy, positive = RIGHT (Talaaq) dips heavy
+        let tilt = Math.sin(t * 1.1) * 0.03;
+        tilt -= easeOut((t - 0.22) / 0.55) * 0.23;         // 0.28s Shaadi heavy
+        tilt += easeOut((t - 1.22) / 0.52) * 0.44;         // 1.25s Talaaq drops sharply
+        tilt -= easeInOut((t - 2.30) / 0.56) * 0.16;       // breath settle
+        tilt -= easeOut((t - 2.86) / 0.48) * 0.25;         // 2.88s Shaadi repeat
+        tilt += easeOut((t - 3.76) / 0.50) * 0.43;         // 3.79s Talaaq repeat
+
+        const pivotX = 540, pivotY = 390;
+        const armLen = 300;
+
+        // Ceiling suspension rod & carved brass ring
+        ctx.strokeStyle = '#6f6556';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(pivotX, 0);
+        ctx.lineTo(pivotX, pivotY - 52);
+        ctx.stroke();
+
+        // Fulcrum beam rotating around (pivotX, pivotY)
+        ctx.save();
+        ctx.translate(pivotX, pivotY);
+        ctx.rotate(tilt);
+
+        const beamG = ctx.createLinearGradient(-armLen, -8, armLen, 8);
+        beamG.addColorStop(0, '#a67f48');
+        beamG.addColorStop(0.5, '#f0d090');
+        beamG.addColorStop(1, '#98723d');
+        ctx.strokeStyle = beamG;
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-armLen, 0);
+        ctx.lineTo(armLen, 0);
+        ctx.stroke();
+
+        // Ornate filigree end caps
+        for (const sx of [-armLen, armLen]) {
+          ctx.fillStyle = '#e5be75';
+          ctx.beginPath();
+          ctx.arc(sx, 0, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Central Brass Fulcrum Medallion with DIEGETIC AVS MARK #1
+        ctx.save();
+        ctx.translate(pivotX, pivotY);
+        const medG = ctx.createRadialGradient(-10, -12, 6, 0, 0, 52);
+        medG.addColorStop(0, '#f3d79a');
+        medG.addColorStop(0.55, '#ad8346');
+        medG.addColorStop(1, '#4f3a1e');
+        ctx.fillStyle = medG;
+        ctx.beginPath();
+        ctx.arc(0, 0, 50, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,238,196,0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 42, 0, Math.PI * 2);
+        ctx.stroke();
+        // Tiny compass tick marks on brass medallion
+        ctx.strokeStyle = 'rgba(42,28,12,0.5)';
+        ctx.lineWidth = 1.6;
+        for (let k = 0; k < 12; k++) {
+          const ang = (k / 12) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * 35, Math.sin(ang) * 35);
+          ctx.lineTo(Math.cos(ang) * 41, Math.sin(ang) * 41);
+          ctx.stroke();
+        }
+        // Diegetic AVS engraving inside brass fulcrum medallion
+        ctx.fillStyle = 'rgba(42,26,10,0.68)';
+        ctx.font = `600 17px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('A · V · S', 0, 1);
+        ctx.fillStyle = 'rgba(255,244,210,0.28)';
+        ctx.fillText('A · V · S', -0.7, 0.3);
+        ctx.restore();
+
+        // Compute world pan hook positions
+        const lhx = pivotX - Math.cos(tilt) * armLen;
+        const lhy = pivotY - Math.sin(tilt) * armLen;
+        const rhx = pivotX + Math.cos(tilt) * armLen;
+        const rhy = pivotY + Math.sin(tilt) * armLen;
+
+        // Draw LEFT hanging pan (Intertwined Wedding Rings — warm gold)
+        drawScalePan(lhx, lhy, 330, '#d8aa60', 'left', t, crackAmt);
+        // Draw RIGHT hanging pan (Cracked Split Ring — cold silver)
+        drawScalePan(rhx, rhy, 330, '#aab8cb', 'right', t, crackAmt);
+
+        // Wet stone floor perspective sheen stretching down to frame bottom
+        const sheenG = ctx.createRadialGradient(540, 1560, 40, 540, 1620, 620);
+        sheenG.addColorStop(0, 'rgba(54,64,82,0.22)');
+        sheenG.addColorStop(0.55, 'rgba(26,30,42,0.12)');
+        sheenG.addColorStop(1, 'rgba(4,6,10,0)');
+        ctx.fillStyle = sheenG;
+        ctx.fillRect(0, 1170, W, H - 1170);
+
+        // Tall minimalist silhouette walking steadily from shadow toward center crossroads
+        const walkU = smooth(t / 4.92);
+        const figY = lerp(1285, 1218, walkU);
+        const figS = lerp(1.16, 0.96, walkU);
+        const figBow = 0.04 + Math.sin(t * 1.6) * 0.025 + crackAmt * 0.05;
+        drawFigure({
+          x: 540, y: figY, scale: figS, facing: 1,
+          bow: figBow,
+          walkPhase: t * 3.1,
+          coat: '#13171f', trim: '#3b4554',
+          rim: 'rgba(232,198,136,0.42)',
+          headTilt: tilt * 0.85,
+          t,
+        });
+
+        // Subtle falling rain streaks across doorway depths (slows during 2.30-2.88s breath!)
+        const breathSlow = fadeEnv(t, 2.25, 2.92, 0.18, 0.18);
+        const rainT = t - breathSlow * 0.18;
+        ctx.strokeStyle = 'rgba(204,218,236,0.18)';
+        ctx.lineWidth = 1.6;
+        for (const r of RAIN) {
+          const rx = (r.x - rainT * 95 + W * 4) % W;
+          const ry = (r.y + rainT * r.spd * (1 - breathSlow * 0.52)) % (H + 140) - 70;
+          ctx.globalAlpha = alpha * r.a * 0.65;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 10, ry + r.len);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = alpha;
+        drawDust(t, '232,208,162', 0.55);
+
+        ctx.restore();
+      }
+
+      function drawScalePan(hx, hy, drop, metal, side, t, crackAmt) {
+        const sway = Math.sin(t * 1.7 + (side === 'left' ? 0 : 2.1)) * 6;
+        const px = hx + sway;
+        const py = hy + drop;
+
+        ctx.save();
+        // Three suspension chains
+        ctx.strokeStyle = metal;
+        ctx.lineWidth = 2.2;
+        for (const ox of [-72, 0, 72]) {
+          ctx.beginPath();
+          ctx.moveTo(hx, hy);
+          ctx.quadraticCurveTo(hx + ox * 0.5 + sway * 0.4, hy + drop * 0.52, px + ox, py);
+          ctx.stroke();
+        }
+
+        // Curved brass/silver weighing dish
+        const panG = ctx.createLinearGradient(px - 88, py, px + 88, py + 34);
+        panG.addColorStop(0, side === 'left' ? '#705328' : '#4a5566');
+        panG.addColorStop(0.5, metal);
+        panG.addColorStop(1, side === 'left' ? '#583f1c' : '#3a4452');
+        ctx.fillStyle = panG;
+        ctx.beginPath();
+        ctx.moveTo(px - 84, py);
+        ctx.quadraticCurveTo(px, py + 44, px + 84, py);
+        ctx.quadraticCurveTo(px, py + 12, px - 84, py);
+        ctx.closePath();
+        ctx.fill();
+
+        if (side === 'left') {
+          // Soft warm aura around intertwined wedding rings
+          const g = ctx.createRadialGradient(px, py - 24, 6, px, py - 24, 88);
+          g.addColorStop(0, 'rgba(246,204,122,0.42)');
+          g.addColorStop(1, 'rgba(246,204,122,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py - 24, 88, 0, Math.PI * 2);
+          ctx.fill();
+          drawRing(px - 17, py - 20, 22, '#f0c878', false, 0);
+          drawRing(px + 15, py - 26, 22, '#e2b15d', false, 0);
+        } else {
+          // Cool silver aura around cracking ring pulling apart
+          const g = ctx.createRadialGradient(px, py - 24, 6, px, py - 24, 88);
+          g.addColorStop(0, 'rgba(186,208,236,0.34)');
+          g.addColorStop(1, 'rgba(186,208,236,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py - 24, 88, 0, Math.PI * 2);
+          ctx.fill();
+          drawRing(px, py - 24, 26, '#c7d4e5', crackAmt > 0.04, crackAmt * 18);
+        }
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // ACT II-A (4.92s – 9.25s): TOGETHER vs. ALONE (Rain-Streaked Window)
+      // =====================================================================
+      function renderAct2A(t, alpha) {
+        if (alpha <= 0.005) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        const u = clamp((t - 4.92) / 4.33, 0, 1);
+        const zoom = 1.0 + u * 0.055;
+        ctx.translate(W / 2, H * 0.45);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-W / 2, -H * 0.45);
+
+        // Deep charcoal interior room surround
+        const wallG = ctx.createLinearGradient(0, 0, 0, H);
+        wallG.addColorStop(0, '#0b0e14');
+        wallG.addColorStop(0.55, '#11161f');
+        wallG.addColorStop(1, '#06080d');
+        ctx.fillStyle = wallG;
+        ctx.fillRect(0, 0, W, H);
+
+        // Clip arched tall rain window opening
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(180, 1140);
+        ctx.lineTo(180, 515);
+        ctx.quadraticCurveTo(180, 210, 540, 210);
+        ctx.quadraticCurveTo(900, 210, 900, 515);
+        ctx.lineTo(900, 1140);
+        ctx.closePath();
+        ctx.save();
+        ctx.clip();
+
+        // Night sky gradient through glass
+        const sky = ctx.createLinearGradient(0, 210, 0, 1140);
+        sky.addColorStop(0, '#0d1421');
+        sky.addColorStop(0.45, '#1c283b');
+        sky.addColorStop(0.76, '#2b394e');
+        sky.addColorStop(1, '#121822');
+        ctx.fillStyle = sky;
+        ctx.fillRect(170, 200, 740, 960);
+
+        // Subtle twinkling distant stars
+        for (const s of STARS) {
+          if (s.x < 180 || s.x > 900 || s.y > 720) continue;
+          const tw = 0.45 + 0.55 * Math.sin(t * 2.2 + s.ph);
+          ctx.fillStyle = `rgba(230,238,250,${(s.a * tw).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Transparent destination-out crescent moon
+        drawCrescentMoon(650, 420, 0.92, '210,224,244', 0.85);
+
+        // Soft billowing multi-puff cloud clusters drifting across moon
+        for (const cl of CLOUDS) {
+          const cx = ((cl.cx + (t - 4.92) * cl.spd * 1.8) % 980) + 50;
+          drawCloudCluster(cx, cl.cy + 120, cl.s * 0.88, 0.24, '145,165,192');
+        }
+
+        // Distant moonlit water mist & curved bezier shimmer reflections
+        const waterG = ctx.createLinearGradient(0, 860, 0, 1140);
+        waterG.addColorStop(0, '#182230');
+        waterG.addColorStop(1, '#0b0f17');
+        ctx.fillStyle = waterG;
+        ctx.fillRect(170, 860, 740, 290);
+        for (let i = 0; i < 12; i++) {
+          const wy = 885 + i * 21;
+          const ww = 160 - i * 6 + Math.sin(t * 1.9 + i) * 18;
+          ctx.strokeStyle = `rgba(218,230,248,${(0.20 - i * 0.013).toFixed(3)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(650 - ww * 0.65, wy);
+          ctx.quadraticCurveTo(650, wy + Math.sin(t * 2.3 + i) * 4, 650 + ww * 0.65, wy);
+          ctx.stroke();
+        }
+
+        // Rain streaking across outer pane
+        for (const r of RAIN) {
+          if (r.x < 175 || r.x > 905) continue;
+          const rx = r.x + Math.sin(t * 0.6 + r.y * 0.01) * 8 - (t - 4.92) * 32;
+          const ry = 210 + ((r.y + t * r.spd * 0.8) % 940);
+          ctx.strokeStyle = `rgba(212,226,245,${(r.a * 0.72).toFixed(3)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 8, ry + r.len * 0.7);
+          ctx.stroke();
+        }
+
+        // Slowly sliding glass condensation beads
+        for (const p of PANE_DROPS) {
+          const py = 240 + ((p.y + (t - 4.92) * p.spd) % 900);
+          const px = p.x + Math.sin(py * 0.04 + p.phase) * 3;
+          ctx.strokeStyle = 'rgba(220,235,252,0.16)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(px, py - 24);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(232,242,255,0.46)';
+          ctx.beginPath();
+          ctx.arc(px, py, p.r * 0.68, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Condensation mist haze + DIEGETIC AVS MARK #2 etched in fingertip glass fog
+        const fogG = ctx.createRadialGradient(340, 1020, 20, 340, 1020, 220);
+        fogG.addColorStop(0, 'rgba(202,216,236,0.22)');
+        fogG.addColorStop(0.65, 'rgba(176,192,214,0.10)');
+        fogG.addColorStop(1, 'rgba(150,170,196,0)');
+        ctx.fillStyle = fogG;
+        ctx.fillRect(180, 820, 400, 320);
+
+        const etchAlpha = 0.34 + 0.14 * Math.sin(t * 1.6);
+        ctx.save();
+        ctx.translate(310, 1030);
+        ctx.rotate(-0.07);
+        ctx.fillStyle = `rgba(238,245,255,${etchAlpha.toFixed(3)})`;
+        ctx.font = `italic 32px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('A V S', 0, 0);
+        // Subtle tiny water drip running down under the etched "V"
+        ctx.strokeStyle = 'rgba(235,244,255,0.24)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, 6);
+        ctx.lineTo(-1, 22 + ((t - 4.92) * 8) % 26);
+        ctx.stroke();
+        ctx.restore();
+
+        // Diagonal crack divider between the two figures when together (4.92-6.82s)
+        const riftAlpha = fadeEnv(t, 4.92, 7.10, 0.25, 0.45);
+        if (riftAlpha > 0.01) {
+          ctx.strokeStyle = `rgba(225,235,248,${(0.32 * riftAlpha).toFixed(3)})`;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(540, 210);
+          ctx.bezierCurveTo(532, 480, 552, 760, 536, 1140);
+          ctx.stroke();
+        }
+
+        ctx.restore(); // end glass clip
+
+        // Window arched frame & mullions
+        ctx.strokeStyle = '#2d3440';
+        ctx.lineWidth = 18;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(218,228,242,0.18)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Vertical & horizontal mullions
+        ctx.strokeStyle = '#1b2029';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(540, 210); ctx.lineTo(540, 1140);
+        ctx.moveTo(180, 680); ctx.lineTo(900, 680);
+        ctx.stroke();
+        ctx.restore();
+
+        // Window sill ledge + warm steaming tea cup / tiny candle
+        const sillG = ctx.createLinearGradient(0, 1135, 0, 1190);
+        sillG.addColorStop(0, '#36322d');
+        sillG.addColorStop(1, '#121318');
+        ctx.fillStyle = sillG;
+        ctx.fillRect(140, 1136, 800, 42);
+
+        // Steaming ceramic cup + curly bezier wisps centered cleanly BETWEEN the two figures!
+        ctx.fillStyle = '#d8cbb8';
+        ctx.beginPath();
+        ctx.roundRect(516, 1096, 46, 42, [4, 4, 12, 12]);
+        ctx.fill();
+        ctx.strokeStyle = '#bfa88a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(564, 1116, 11, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.stroke();
+        drawCurlyWisp(532, 1090, 98, t * 2.1, '235,232,226', 0.28, 3.0);
+        drawCurlyWisp(548, 1092, 78, t * 2.5 + 1.4, '235,232,226', 0.20, 2.2);
+
+        // Feathered cool moonlight shaft diagonally across wooden room floor
+        drawFeatheredShaft(620, 320, 260, 460, 1500, 760, '196,214,238', 0.11);
+
+        // Floor below sill
+        const flG = ctx.createLinearGradient(0, 1178, 0, H);
+        flG.addColorStop(0, '#10141c');
+        flG.addColorStop(1, '#05070b');
+        ctx.fillStyle = flG;
+        ctx.fillRect(0, 1178, W, H - 1178);
+
+        // TWO FIGURES TOGETHER (4.92-6.82s), THEN RIGHT FIGURE DISSOLVES INTO MIST (6.82-8.2s)
+        const loneProgress = smooth((t - 6.72) / 1.15);
+        const leftShiftX = lerp(420, 492, loneProgress);
+        const leftBow = lerp(0.03, 0.14, loneProgress);
+
+        // Left protagonist (facing left/away slightly from partner during together beat, then bows in solitude)
+        drawFigure({
+          x: leftShiftX, y: 1212, scale: 1.04,
+          facing: loneProgress > 0.45 ? 1 : -1,
+          bow: leftBow,
+          coat: '#141922', trim: '#445063',
+          rim: 'rgba(210,226,246,0.44)',
+          headTilt: lerp(-0.04, 0.18, loneProgress),
+          eyesClosed: loneProgress > 0.5,
+          t,
+        });
+
+        // Right partner silhouette (present at 4.92-6.82s, dissolves gracefully into silver mist!)
+        const rightAlpha = 1 - loneProgress;
+        if (rightAlpha > 0.02) {
+          drawFigure({
+            x: 660 + loneProgress * 36, y: 1212, scale: 1.00,
+            facing: 1,
+            bow: 0.05 + loneProgress * 0.08,
+            coat: '#262123', trim: '#63534d',
+            rim: 'rgba(232,194,132,0.42)',
+            scarf: true,
+            alpha: rightAlpha,
+            t,
+          });
+        }
+
+        // Silver/gold dissolving memory motes sweeping right from fading partner
+        if (loneProgress > 0.02) {
+          ctx.save();
+          for (const m of DISSOLVE_MOTES) {
+            const p = clamp((loneProgress - m.delay * 0.6) / 0.85, 0, 1);
+            if (p <= 0 || p >= 1) continue;
+            const mx = 660 + m.ox + m.vx * p * 1.45;
+            const my = 1190 + m.oy + m.vy * p * 1.25;
+            const ma = Math.sin(p * Math.PI) * 0.78;
+            ctx.fillStyle = m.gold
+              ? `rgba(238,200,132,${ma.toFixed(3)})`
+              : `rgba(205,220,242,${ma.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(mx, my, m.r * (1 - p * 0.35), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        drawDust(t, '210,224,244', 0.48);
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // ACT II-B (9.25s – 12.60s): EMPTY CRADLE vs. WEIGHT OF CARE
+      // =====================================================================
+      function renderAct2B(t, alpha) {
+        if (alpha <= 0.005) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Warmth swells as parent enters & lifts swaddled shawl at 10.75s
+        const careU = smooth((t - 10.62) / 0.95);
+
+        // Moody room interior transitioning cool silver-blue -> warm antique amber
+        const wallG = ctx.createLinearGradient(0, 0, 0, H);
+        wallG.addColorStop(0, careU > 0.01 ? `rgb(${Math.round(lerp(12, 24, careU))},${Math.round(lerp(16, 20, careU))},${Math.round(lerp(24, 18, careU))})` : '#0c1018');
+        wallG.addColorStop(0.65, careU > 0.01 ? `rgb(${Math.round(lerp(18, 36, careU))},${Math.round(lerp(24, 28, careU))},${Math.round(lerp(34, 22, careU))})` : '#121822');
+        wallG.addColorStop(1, '#06080d');
+        ctx.fillStyle = wallG;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle arched window corner moonlight entering from upper left
+        drawFeatheredShaft(120, 120, 240, 560, 1340, 620, '188,208,236', 0.14 * (1 - careU * 0.42));
+
+        // Giant ghostly wall-shadow clock face ticks rotating slowly (weight of years & duty)
+        const clockAlpha = 0.08 + careU * 0.16;
+        ctx.save();
+        ctx.translate(540, 560);
+        ctx.strokeStyle = `rgba(228,194,132,${clockAlpha.toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 260, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 12; k++) {
+          const ang = (k / 12) * Math.PI * 2 - Math.PI / 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * 232, Math.sin(ang) * 232);
+          ctx.lineTo(Math.cos(ang) * 258, Math.sin(ang) * 258);
+          ctx.stroke();
+        }
+        // Moving hands accelerating subtly with responsibility
+        const minAng = ((t - 9.25) * (0.45 + careU * 0.85)) - Math.PI / 2;
+        const hrAng = ((t - 9.25) * 0.12) - 0.8;
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(minAng) * 192, Math.sin(minAng) * 192); ctx.stroke();
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(hrAng) * 124, Math.sin(hrAng) * 124); ctx.stroke();
+        ctx.restore();
+
+        // Warm wooden floorboards
+        const flG = ctx.createLinearGradient(0, 1140, 0, H);
+        flG.addColorStop(0, '#1e1915');
+        flG.addColorStop(0.35, '#110e0c');
+        flG.addColorStop(1, '#050609');
+        ctx.fillStyle = flG;
+        ctx.fillRect(0, 1140, W, H - 1140);
+        // Subtle floor grain lines
+        ctx.strokeStyle = 'rgba(218,184,136,0.06)';
+        ctx.lineWidth = 1.5;
+        for (let y = 1175; y < 1480; y += 36) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+
+        // Tall brass candle beside cradle (flares warmly as parent kneels)
+        const candX = 778, candY = 1090;
+        const flamePow = 0.28 + careU * 0.92 + Math.sin(t * 7.2) * 0.06;
+        const cGlow = ctx.createRadialGradient(candX, candY - 62, 6, candX, candY - 62, 340 * (0.6 + careU * 0.5));
+        cGlow.addColorStop(0, `rgba(255,222,150,${(0.42 * flamePow).toFixed(3)})`);
+        cGlow.addColorStop(0.32, `rgba(222,154,72,${(0.18 * flamePow).toFixed(3)})`);
+        cGlow.addColorStop(1, 'rgba(180,108,42,0)');
+        ctx.fillStyle = cGlow;
+        ctx.beginPath();
+        ctx.arc(candX, candY - 62, 340 * (0.6 + careU * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Candlestick body
+        ctx.fillStyle = '#5c4628';
+        ctx.beginPath(); ctx.ellipse(candX, candY + 78, 34, 10, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(candX - 7, candY - 6, 14, 86);
+        ctx.fillStyle = '#e8dcc8';
+        ctx.fillRect(candX - 10, candY - 52, 20, 48);
+        // Flame teardrop
+        ctx.fillStyle = '#fff9df';
+        ctx.beginPath();
+        ctx.moveTo(candX, candY - 82 - Math.sin(t * 9) * 3);
+        ctx.quadraticCurveTo(candX + 10, candY - 58, candX, candY - 52);
+        ctx.quadraticCurveTo(candX - 10, candY - 58, candX, candY - 82 - Math.sin(t * 9) * 3);
+        ctx.fill();
+        drawCurlyWisp(candX, candY - 88, 86, t * 2.4, '248,224,182', 0.16 * flamePow, 2.2);
+
+        // Mini glass hourglass beside candle (sand pouring quietly)
+        const hgX = 852, hgY = 1126;
+        ctx.strokeStyle = 'rgba(220,192,140,0.6)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(hgX - 20, hgY - 40); ctx.lineTo(hgX + 20, hgY - 40);
+        ctx.moveTo(hgX - 20, hgY + 40); ctx.lineTo(hgX + 20, hgY + 40);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(220,232,248,0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(hgX - 16, hgY - 38); ctx.quadraticCurveTo(hgX - 2, hgY - 4, hgX - 2, hgY);
+        ctx.quadraticCurveTo(hgX - 2, hgY + 4, hgX - 16, hgY + 38);
+        ctx.moveTo(hgX + 16, hgY - 38); ctx.quadraticCurveTo(hgX + 2, hgY - 4, hgX + 2, hgY);
+        ctx.quadraticCurveTo(hgX + 2, hgY + 4, hgX + 16, hgY + 38);
+        ctx.stroke();
+        const sandFrac = clamp((t - 9.25) / 3.35, 0, 1);
+        ctx.fillStyle = 'rgba(232,192,118,0.72)';
+        ctx.beginPath();
+        ctx.moveTo(hgX - 13 * (1 - sandFrac * 0.6), hgY - 36 + sandFrac * 24);
+        ctx.lineTo(hgX + 13 * (1 - sandFrac * 0.6), hgY - 36 + sandFrac * 24);
+        ctx.lineTo(hgX, hgY - 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(hgX - 14, hgY + 38);
+        ctx.lineTo(hgX + 14, hgY + 38);
+        ctx.lineTo(hgX, hgY + 36 - sandFrac * 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(hgX - 0.8, hgY, 1.6, 36 - sandFrac * 26);
+
+        // ---- HAND-CARVED WOODEN CRADLE (Paalna) ----
+        const rockAng = Math.sin(t * 1.45) * (0.048 * (1 - careU * 0.4));
+        ctx.save();
+        ctx.translate(490, 1180);
+        ctx.rotate(rockAng);
+
+        // Floor shadow under rockers
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath(); ctx.ellipse(0, 6, 165, 16, 0, 0, Math.PI * 2); ctx.fill();
+
+        // Curved rocker rails
+        ctx.strokeStyle = '#5a3f28';
+        ctx.lineWidth = 12;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-148, -16);
+        ctx.quadraticCurveTo(0, 26, 148, -16);
+        ctx.stroke();
+
+        // Wooden slat basket
+        const crG = ctx.createLinearGradient(-130, -145, 130, -25);
+        crG.addColorStop(0, '#4f3825');
+        crG.addColorStop(0.5, '#6e4e33');
+        crG.addColorStop(1, '#3b2819');
+        ctx.fillStyle = crG;
+        ctx.beginPath();
+        ctx.moveTo(-124, -124);
+        ctx.lineTo(124, -124);
+        ctx.quadraticCurveTo(116, -24, 96, -16);
+        ctx.lineTo(-96, -16);
+        ctx.quadraticCurveTo(-116, -24, -124, -124);
+        ctx.closePath();
+        ctx.fill();
+
+        // Vertical carved spindles
+        ctx.strokeStyle = '#2d1e12';
+        ctx.lineWidth = 5;
+        for (let sx = -96; sx <= 96; sx += 24) {
+          ctx.beginPath(); ctx.moveTo(sx, -120); ctx.lineTo(sx * 0.85, -20); ctx.stroke();
+        }
+        // Top rim highlight
+        ctx.strokeStyle = `rgba(${Math.round(lerp(185, 240, careU))},${Math.round(lerp(202, 200, careU))},${Math.round(lerp(222, 130, careU))},0.55)`;
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(-128, -125); ctx.lineTo(128, -125); ctx.stroke();
+
+        // Soft shawl draped over rim (empty cradle at 9.38–10.72s!)
+        if (careU < 0.82) {
+          ctx.save();
+          ctx.globalAlpha = 1 - smooth((careU - 0.15) / 0.55);
+          ctx.fillStyle = '#c8c2b8';
+          ctx.beginPath();
+          ctx.moveTo(-64, -126);
+          ctx.quadraticCurveTo(-34, -142, 6, -126);
+          ctx.quadraticCurveTo(-14, -76, -42, -58);
+          ctx.quadraticCurveTo(-68, -76, -64, -126);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore(); // end cradle
+
+        // Subtle lonely hover dust-mote above empty cradle (before parent enters)
+        if (careU < 0.85) {
+          const orbA = (1 - careU) * (0.45 + 0.35 * Math.sin(t * 2.8));
+          const oy = 965 + Math.sin(t * 1.9) * 14;
+          const og = ctx.createRadialGradient(490, oy, 2, 490, oy, 46);
+          og.addColorStop(0, `rgba(224,236,252,${orbA.toFixed(3)})`);
+          og.addColorStop(1, 'rgba(200,220,248,0)');
+          ctx.fillStyle = og;
+          ctx.beginPath(); ctx.arc(490, oy, 46, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Parent silhouette enters smoothly from left and kneels holding swaddled bundle!
+        const enterX = lerp(120, 322, easeOut((t - 10.45) / 0.95));
+        const enterAlpha = smooth((t - 10.42) / 0.38);
+        if (enterAlpha > 0.01) {
+          drawFigure({
+            x: enterX, y: 1210, scale: 1.06,
+            facing: 1,
+            kneel: true,
+            bow: 0.16 + Math.sin(t * 1.8) * 0.025,
+            coat: '#1c1816', trim: '#5c4b3a',
+            rim: 'rgba(244,202,130,0.52)',
+            holdBundle: true,
+            headTilt: 0.24,
+            eyesClosed: true,
+            alpha: enterAlpha,
+            t,
+          });
+        }
+
+        drawDust(t, careU > 0.4 ? '245,216,158' : '212,226,245', 0.52);
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // ACT III (12.60s – 19.667s): CHOOSE YOUR HARD (Forked Horizon)
+      // =====================================================================
+      function renderAct3(t, alpha) {
+        if (alpha <= 0.005) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        const u = clamp((t - 12.60) / (DURATION - 12.60), 0, 1);
+        const pushZoom = 1.0 + easeInOut(u) * 0.075;
+        ctx.translate(W / 2, H * 0.52);
+        ctx.scale(pushZoom, pushZoom);
+        ctx.translate(-W / 2, -H * 0.52);
+
+        // Full-bleed twilight-to-dawn sky gradient (deep indigo -> slate -> warm amber crest)
+        const dawnRise = smooth((t - 12.60) / 6.5);
+        const sky = ctx.createLinearGradient(0, 0, 0, 960);
+        sky.addColorStop(0, '#090d16');
+        sky.addColorStop(0.38, '#162033');
+        sky.addColorStop(0.68, `rgb(${Math.round(lerp(42, 74, dawnRise))},${Math.round(lerp(48, 62, dawnRise))},${Math.round(lerp(66, 62, dawnRise))})`);
+        sky.addColorStop(0.92, `rgb(${Math.round(lerp(88, 178, dawnRise))},${Math.round(lerp(72, 122, dawnRise))},${Math.round(lerp(64, 72, dawnRise))})`);
+        sky.addColorStop(1, `rgb(${Math.round(lerp(116, 224, dawnRise))},${Math.round(lerp(88, 160, dawnRise))},${Math.round(lerp(62, 92, dawnRise))})`);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, 980);
+
+        // Subtle stars fading as dawn warms
+        for (const s of STARS) {
+          const tw = (0.45 + 0.55 * Math.sin(t * 2.0 + s.ph)) * (1 - dawnRise * 0.55);
+          ctx.fillStyle = `rgba(238,244,255,${(s.a * tw).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Transparent destination-out crescent moon lingering high above clouds
+        drawCrescentMoon(290, 315, 0.88, '228,236,248', 0.88 - dawnRise * 0.25);
+
+        // Soft multi-puff cloud banks lit softly by rising amber rim
+        for (const cl of CLOUDS) {
+          const cx = ((cl.cx + (t - 12.6) * cl.spd * 2.2 + 1200) % 1280) - 100;
+          drawCloudCluster(cx, cl.cy + 140, cl.s, 0.26, dawnRise > 0.35 ? '205,178,154' : '152,168,194');
+        }
+
+        // Warm horizon first-light solar bloom cresting behind far ridge
+        const hGlow = ctx.createRadialGradient(540, 845, 24, 540, 845, 480);
+        hGlow.addColorStop(0, `rgba(248,196,118,${(0.32 + dawnRise * 0.34).toFixed(3)})`);
+        hGlow.addColorStop(0.45, `rgba(196,126,64,${(0.14 + dawnRise * 0.16).toFixed(3)})`);
+        hGlow.addColorStop(1, 'rgba(110,72,42,0)');
+        ctx.fillStyle = hGlow;
+        ctx.beginPath();
+        ctx.arc(540, 845, 480, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Multi-layer rolling misty ridges for deep atmospheric perspective
+        drawHillLayer(790, 58, 0.0045, 0.5, '#1e2433');
+        drawHillLayer(845, 46, 0.0052, 1.8, '#161b26');
+        drawHillLayer(905, 36, 0.0040, 3.1, '#0e131b');
+
+        // Wet dark ground plane with forked stone cobblestone paths
+        const gnd = ctx.createLinearGradient(0, 895, 0, H);
+        gnd.addColorStop(0, '#131822');
+        gnd.addColorStop(0.35, '#0c1018');
+        gnd.addColorStop(1, '#05070b');
+        ctx.fillStyle = gnd;
+        ctx.fillRect(0, 895, W, H - 895);
+
+        // Soft ground mist drifting across lower horizon ridge
+        drawCloudCluster(260 + Math.sin(t * 0.28) * 35, 912, 1.35, 0.20, '182,168,154');
+        drawCloudCluster(820 - Math.sin(t * 0.24) * 40, 918, 1.42, 0.20, '182,168,154');
+
+        // Two winding diverging paths (both uphill, both real, neither flat!)
+        // Left path
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(455, 1300);
+        ctx.bezierCurveTo(445, 1140, 310, 1020, 185, 896);
+        ctx.lineTo(245, 896);
+        ctx.bezierCurveTo(375, 1015, 515, 1135, 540, 1300);
+        ctx.closePath();
+        const lpG = ctx.createLinearGradient(320, 896, 480, 1300);
+        lpG.addColorStop(0, 'rgba(118,128,146,0.34)');
+        lpG.addColorStop(1, 'rgba(54,60,72,0.45)');
+        ctx.fillStyle = lpG;
+        ctx.fill();
+        // Subtle cobblestone step bars along left path
+        ctx.strokeStyle = 'rgba(190,204,224,0.16)';
+        ctx.lineWidth = 2;
+        for (let s = 0; s < 8; s++) {
+          const f = (s + 0.5) / 8;
+          const sx = lerp(475, 225, f) + Math.sin(f * Math.PI) * 18;
+          const sy = lerp(1250, 916, f);
+          const sw = lerp(42, 14, f);
+          ctx.beginPath(); ctx.moveTo(sx - sw, sy); ctx.lineTo(sx + sw, sy - 2); ctx.stroke();
+        }
+
+        // Right path (chosen softly by lantern beam starting 15.44s!)
+        const chooseU = smooth((t - 15.35) / 1.15);
+        ctx.beginPath();
+        ctx.moveTo(540, 1300);
+        ctx.bezierCurveTo(565, 1135, 695, 1015, 825, 896);
+        ctx.lineTo(895, 896);
+        ctx.bezierCurveTo(765, 1020, 625, 1140, 625, 1300);
+        ctx.closePath();
+        const rpG = ctx.createLinearGradient(760, 896, 560, 1300);
+        rpG.addColorStop(0, `rgba(${Math.round(lerp(132, 232, chooseU))},${Math.round(lerp(122, 182, chooseU))},${Math.round(lerp(116, 106, chooseU))},${(0.32 + chooseU * 0.24).toFixed(3)})`);
+        rpG.addColorStop(1, 'rgba(68,62,56,0.46)');
+        ctx.fillStyle = rpG;
+        ctx.fill();
+        // Subtle cobblestone step bars along right path
+        ctx.strokeStyle = `rgba(248,218,162,${(0.16 + chooseU * 0.16).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        for (let s = 0; s < 8; s++) {
+          const f = (s + 0.5) / 8;
+          const sx = lerp(602, 852, f) - Math.sin(f * Math.PI) * 18;
+          const sy = lerp(1250, 916, f);
+          const sw = lerp(42, 14, f);
+          ctx.beginPath(); ctx.moveTo(sx - sw, sy - 2); ctx.lineTo(sx + sw, sy); ctx.stroke();
+        }
+        ctx.restore();
+
+        // Distant softly glowing path lanterns on BOTH roads
+        const pathLamps = [
+          [320, 995, 0.42], [230, 916, 0.28],
+          [735, 995, 0.48 + chooseU * 0.2], [835, 916, 0.32 + chooseU * 0.22],
+        ];
+        for (const [lx, ly, ls] of pathLamps) {
+          drawPathPost(lx, ly, ls, t);
+        }
+
+        // Feathered cypress silhouettes flanking far ridge for depth
+        drawCypress(110, 940, 1.05, '#090c12');
+        drawCypress(170, 915, 0.72, '#0b0e16');
+        drawCypress(965, 945, 1.12, '#090c12');
+        drawCypress(900, 918, 0.74, '#0b0e16');
+
+        // ---- HERO STONE MILESTONE AT THE FORK (DIEGETIC AVS MARK #3 — CLEAR & UNOBSTRUCTED!) ----
+        const msX = 396, msY = 1168;
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath(); ctx.ellipse(msX, msY + 18, 42, 10, 0, 0, Math.PI * 2); ctx.fill();
+        const stoneG = ctx.createLinearGradient(msX - 40, msY - 82, msX + 40, msY + 20);
+        stoneG.addColorStop(0, '#626770');
+        stoneG.addColorStop(0.55, '#3e424a');
+        stoneG.addColorStop(1, '#23262c');
+        ctx.fillStyle = stoneG;
+        ctx.beginPath();
+        ctx.moveTo(msX - 40, msY + 16);
+        ctx.lineTo(msX - 38, msY - 52);
+        ctx.quadraticCurveTo(msX, msY - 92, msX + 38, msY - 52);
+        ctx.lineTo(msX + 40, msY + 16);
+        ctx.closePath();
+        ctx.fill();
+        // Warm lantern rim highlight on right edge of stone
+        ctx.strokeStyle = 'rgba(244,200,126,0.38)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(msX + 36, msY - 48);
+        ctx.lineTo(msX + 38, msY + 14);
+        ctx.stroke();
+        // Brass inset plaque catching lantern glow
+        const plaqueLight = 0.56 + smooth((t - 13.0) / 0.8) * 0.40;
+        ctx.fillStyle = `rgba(196,152,82,${plaqueLight.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.roundRect(msX - 28, msY - 46, 56, 26, 3);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(34,22,8,0.88)';
+        ctx.font = `700 14px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('A V S', msX, msY - 32.5);
+        // Tiny carved fork arrows above plaque
+        ctx.strokeStyle = 'rgba(226,232,242,0.42)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(msX - 18, msY - 58); ctx.lineTo(msX - 6, msY - 58);
+        ctx.moveTo(msX - 18, msY - 58); ctx.lineTo(msX - 13, msY - 63);
+        ctx.moveTo(msX + 18, msY - 58); ctx.lineTo(msX + 6, msY - 58);
+        ctx.moveTo(msX + 18, msY - 58); ctx.lineTo(msX + 13, msY - 63);
+        ctx.stroke();
+
+        // Warm lantern feathered light shaft stretching ahead onto chosen path!
+        const walkProgress = smooth((t - 15.55) / 4.0);
+        const travX = lerp(522, 650, walkProgress);
+        const travY = lerp(1245, 1085, walkProgress);
+        const travS = lerp(1.06, 0.72, walkProgress);
+        const armRaise = smooth((t - 13.10) / 0.85) * 0.55 + chooseU * 0.25;
+
+        drawFeatheredShaft(travX + 42 * travS, travY - 208 * travS, 80, 790, 910, 420, '248,198,118', 0.08 + chooseU * 0.14);
+
+        // Curved wet cobblestone puddle reflections glowing gold beneath traveler
+        for (let r = 0; r < 10; r++) {
+          const ry = 1230 + r * 24;
+          const rw = 165 - r * 10 + Math.sin(t * 2.1 + r) * 16;
+          ctx.strokeStyle = `rgba(244,196,118,${(0.16 - r * 0.013).toFixed(3)})`;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(travX - rw * 0.6, ry);
+          ctx.quadraticCurveTo(travX, ry + Math.sin(t * 2.6 + r) * 4, travX + rw * 0.8, ry);
+          ctx.stroke();
+        }
+
+        // Traveler gazes LEFT then RIGHT weighing choices (12.86-15.22s), then steps calmly right!
+        let headTurn = Math.sin((t - 12.86) * 2.1) * 0.20 * (1 - chooseU);
+        const facingDir = (t > 13.2 && t < 14.35) ? -1 : 1;
+        drawFigure({
+          x: travX, y: travY, scale: travS,
+          facing: facingDir,
+          bow: lerp(0.08, -0.02, chooseU),
+          walkPhase: t > 15.55 ? (t - 15.55) * 3.4 : 0,
+          coat: '#14171f', trim: '#534c44',
+          rim: 'rgba(248,208,136,0.60)',
+          headTilt: headTurn,
+          armRaise,
+          holdLantern: true,
+          scarf: true,
+          t,
+        });
+
+        // Rising golden lantern embers drifting softly into twilight sky
+        ctx.save();
+        for (const e of EMBERS) {
+          const ph = ((t - 12.6 + e.ph) % e.cycle + e.cycle) % e.cycle;
+          const ep = ph / e.cycle;
+          const ex = travX + 52 * travS + e.ox + Math.sin(t * 2.2 + e.ph) * e.sway;
+          const ey = travY - 195 * travS - ep * 320;
+          const ea = Math.sin(ep * Math.PI) * 0.68;
+          ctx.fillStyle = `rgba(255,214,132,${ea.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(ex, ey, e.r * (1 - ep * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        drawDust(t, '246,216,158', 0.46);
+        ctx.restore();
+      }
+
+      function drawHillLayer(baseY, amp, freq, phase, color) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, 980);
+        for (let x = 0; x <= W; x += 24) {
+          const y = baseY - Math.sin(x * freq + phase) * amp - Math.cos(x * freq * 1.9 + phase) * amp * 0.35;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(W, 980);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawCypress(x, baseY, s, color) {
+        ctx.save();
+        ctx.translate(x, baseY);
+        ctx.scale(s, s);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, -195);
+        ctx.bezierCurveTo(28, -125, 34, -55, 16, 0);
+        ctx.lineTo(-16, 0);
+        ctx.bezierCurveTo(-34, -55, -28, -125, 0, -195);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawPathPost(x, y, s, t) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+        ctx.strokeStyle = '#181b22';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(0, 48); ctx.lineTo(0, -18); ctx.stroke();
+        const p = 0.85 + Math.sin(t * 4.1 + x * 0.05) * 0.12;
+        const lg = ctx.createRadialGradient(0, -24, 2, 0, -24, 62 * p);
+        lg.addColorStop(0, 'rgba(255,220,148,0.85)');
+        lg.addColorStop(0.35, 'rgba(232,172,88,0.28)');
+        lg.addColorStop(1, 'rgba(180,118,48,0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.arc(0, -24, 62 * p, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff5d6';
+        ctx.beginPath(); ctx.arc(0, -24, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // EXACT WHISPER + RMS-VERIFIED LYRIC CUES (ZERO OVERLAPS!)
+      // Silence/breath pauses kept 100% BLANK: 2.30–2.88, 6.62–6.82,
+      // 9.12–9.38, 12.48–12.86, 15.22–15.44, 17.38–19.667.
+      // Safe-zone anchor: x=512 (clear of right icon bar!), y=1362
+      // =====================================================================
+      const CUES = [
+        { s: 0.28,  e: 1.22,  fin: 0.10, fout: 0.10, lines: ['Shaadi mushkil hai'], accent: false },
+        { s: 1.25,  e: 2.30,  fin: 0.10, fout: 0.14, lines: ['Talaaq bhi mushkil hai'], accent: true },
+        { s: 2.88,  e: 3.76,  fin: 0.10, fout: 0.10, lines: ['Shaadi mushkil hai'], accent: false },
+        { s: 3.79,  e: 4.82,  fin: 0.10, fout: 0.14, lines: ['Talaaq bhi mushkil hai'], accent: true },
+        { s: 4.92,  e: 6.62,  fin: 0.14, fout: 0.16, lines: ['Kisi ke saath rehna', 'bhi mushkil hai'], accent: false },
+        { s: 6.82,  e: 9.12,  fin: 0.14, fout: 0.18, lines: ['Aur tanha zindagi guzaarna', 'bhi mushkil hai'], accent: true },
+        { s: 9.38,  e: 10.72, fin: 0.14, fout: 0.14, lines: ['Be-aulaadi bhi mushkil hai'], accent: false },
+        { s: 10.75, e: 12.48, fin: 0.14, fout: 0.16, lines: ['Aur aulaad ko paalna', 'bhi mushkil hai'], accent: true },
+        { s: 12.86, e: 15.22, fin: 0.18, fout: 0.18, lines: ['Aap ne sirf apni marzi ki', 'mushkil ko chunna hai'], accent: false },
+        { s: 15.44, e: 17.38, fin: 0.18, fout: 0.28, lines: ['Ke aap kis mushkil ke saath', 'reh sakte hain...'], accent: true },
+      ];
+
+      function drawCaptions(t) {
+        let active = null, a = 0;
+        for (const c of CUES) {
+          const env = fadeEnv(t, c.s, c.e, c.fin, c.fout);
+          if (env > a) { a = env; active = c; }
+        }
+        if (!active || a <= 0.01) return;
+
+        ctx.save();
+        // Ultra-soft invisible-edge radial scrim solely for effortless contrast
+        const cx = 512, cy = 1368;
+        const sc = ctx.createRadialGradient(cx, cy, 40, cx, cy, 430);
+        sc.addColorStop(0, `rgba(4,6,10,${(0.56 * a).toFixed(3)})`);
+        sc.addColorStop(0.65, `rgba(4,6,10,${(0.24 * a).toFixed(3)})`);
+        sc.addColorStop(1, 'rgba(4,6,10,0)');
+        ctx.fillStyle = sc;
+        ctx.fillRect(40, 1200, 960, 320);
+
+        const rise = (1 - a) * 14;
+        ctx.globalAlpha = a;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Delicate antique-gold hairline rule above caption
+        ctx.strokeStyle = active.accent ? 'rgba(238,196,118,0.48)' : 'rgba(218,224,235,0.34)';
+        ctx.lineWidth = 1.6;
+        const rw = 42 + a * 34;
+        ctx.beginPath();
+        ctx.moveTo(cx - rw, cy - (active.lines.length === 2 ? 78 : 54) + rise);
+        ctx.lineTo(cx + rw, cy - (active.lines.length === 2 ? 78 : 54) + rise);
+        ctx.stroke();
+
+        const fs = active.lines.length === 2 ? 48 : 52;
+        ctx.font = `600 ${fs}px ${SERIF}`;
+        ctx.shadowColor = 'rgba(0,0,0,0.88)';
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetY = 3;
+
+        active.lines.forEach((line, idx) => {
+          const ly = cy + (active.lines.length === 2 ? (idx === 0 ? -30 : 32) : 0) + rise;
+          // Subtle color emphasis on accent lines / second line
+          if (active.accent && (active.lines.length === 1 || idx === 1)) {
+            ctx.fillStyle = '#f3d28e';
+          } else {
+            ctx.fillStyle = '#f6f2ea';
+          }
+          ctx.fillText(line, cx, ly, 760);
+        });
+
+        ctx.restore();
+      }
+
+      // Subtle poetic brand vignette & film grain finish
+      function drawFinish(t) {
+        // Gentle opening fade-in (0.00–0.28s) and lingering quiet closing breath (18.85–19.667s)
+        const openFade = 1 - smooth(t / 0.28);
+        const closeBreath = smooth((t - 18.60) / 1.067) * 0.48;
+
+        const vig = ctx.createRadialGradient(W / 2, H * 0.46, 360, W / 2, H * 0.48, 1280);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(0.75, 'rgba(2,4,8,0.28)');
+        vig.addColorStop(1, 'rgba(2,3,6,0.72)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+
+        // Deterministic film grain shimmer
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        const ox = Math.floor((t * 37) % 256);
+        const oy = Math.floor((t * 53) % 256);
+        ctx.translate(-ox, -oy);
+        const pat = ctx.createPattern(grainC, 'repeat');
+        ctx.fillStyle = pat;
+        ctx.fillRect(ox, oy, W, H);
+        ctx.restore();
+
+        if (openFade > 0.005 || closeBreath > 0.005) {
+          ctx.fillStyle = `rgba(4,6,10,${clamp(openFade + closeBreath, 0, 1).toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+
+      // =====================================================================
+      // PURE DETERMINISTIC FRAME RENDERER
+      // =====================================================================
+      function renderFrame(rawT) {
+        const t = clamp(Number(rawT) || 0, 0, DURATION);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#06080d';
+        ctx.fillRect(0, 0, W, H);
+
+        // Smooth overlapping cross-dissolves across the 3 continuous visual worlds
+        const a1  = 1 - smooth((t - 4.72) / 0.42);
+        const a2a = smooth((t - 4.72) / 0.42) * (1 - smooth((t - 9.05) / 0.42));
+        const a2b = smooth((t - 9.05) / 0.42) * (1 - smooth((t - 12.42) / 0.46));
+        const a3  = smooth((t - 12.42) / 0.46);
+
+        renderAct1(t, a1);
+        renderAct2A(t, a2a);
+        renderAct2B(t, a2b);
+        renderAct3(t, a3);
+
+        drawCaptions(t);
+        drawFinish(t);
+      }
+
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+
+      // Render crisp initial frame immediately (zero blank frame)
+      renderFrame(0.0);
+    })();
+  </script>
+</body>
+</html>
