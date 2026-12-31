@@ -30,21 +30,71 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Same-evening duplicate guard (schedule only)
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Event is '${{ github.event_name }}' — guard bypassed."
+            exit 0
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          p = Path("audio_bank/processed_audio.json")
+          skip = False
+          reason = "No reel processed in the last 8 hours."
+          if p.exists():
+              try:
+                  entries = (json.loads(p.read_text(encoding="utf-8")).get("processed") or {}).values()
+                  now = datetime.now(timezone.utc)
+                  latest_dt = None
+                  latest_title = ""
+                  for e in entries:
+                      raw = str(e.get("processed_at_utc", "")).strip()
+                      if not raw:
+                          continue
+                      dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                      if latest_dt is None or dt > latest_dt:
+                          latest_dt = dt
+                          latest_title = str(e.get("title", ""))
+                  if latest_dt is not None:
+                      age_h = (now - latest_dt).total_seconds() / 3600.0
+                      if age_h < 8.0:
+                          skip = True
+                          reason = f"Latest reel '{latest_title}' already processed {age_h:.2f}h ago (<8h) — skipping delayed schedule run."
+                      else:
+                          reason = f"Latest reel '{latest_title}' was {age_h:.2f}h ago (>=8h) — safe to run."
+              except Exception as exc:
+                  reason = f"Guard read warning ({exc}) — proceeding."
+
+          print(reason)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"skip={'true' if skip else 'false'}\n")
+          PY
+
       - name: Set up Python
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
 
       - name: Install system FFmpeg
+        if: steps.guard.outputs.skip != 'true'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Install Python dependencies & Playwright Chromium
+        if: steps.guard.outputs.skip != 'true'
         run: |
           pip install -r requirements.txt playwright numpy
           python -m playwright install chromium --with-deps
 
       - name: Run AVS Batch Pipeline
+        if: steps.guard.outputs.skip != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -61,6 +111,7 @@ jobs:
 
       - name: Find latest rendered MP4
         id: find_video
+        if: steps.guard.outputs.skip != 'true'
         run: |
           VIDEO_PATH=$(ls -t output/*.mp4 2>/dev/null | head -n 1 || true)
           if [ -z "$VIDEO_PATH" ]; then
@@ -257,14 +308,14 @@ jobs:
 
       - name: Upload rendered MP4 & preview metadata (backup artifact)
         uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.guard.outputs.skip != 'true'
         with:
           name: avs-reel-${{ github.run_id }}
           path: output/
           retention-days: 14
 
       - name: Health Supervisor Check & Alert Email (only on ERROR)
-        if: always()
+        if: always() && steps.guard.outputs.skip != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
