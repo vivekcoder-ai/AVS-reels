@@ -1,0 +1,1779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mohabbat Sachhi Hai Meri — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #060b16; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #060b16;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // =====================================================================
+      // AVS ALFAAZ — mohabbat_sachhi.mp3 (Exact Duration: 15.882s)
+      // Full-bleed 1080x1920 @ 30fps, offline-safe, pure deterministic render.
+      // Mood: Quiet dignified devotion, moonlit haveli courtyard, warm vow.
+      //
+      // Second-by-second timeline (Whisper words + 0.10s RMS verified):
+      //   0.02 -  3.14s | Act I  : Mohabbat sachhi hai meri,
+      //                            (1.54s) kabhi aazma kar dekh lena.
+      //                            Wind gust tests flame @ 1.56s; flame holds.
+      //   3.14 -  4.00s | Pause  : Text-free breath & gentle ripple (crowd aaha).
+      //   4.00 -  6.98s | Act II : Kirdaar saaf hai mera,
+      //                            (5.24s) logon se poochh kar dekh lena.
+      //                            Mirror pool clears; veranda lamps ignite @ 5.24s.
+      //   6.98 -  7.70s | Pause  : Text-free hush; she enters far veranda arch.
+      //   7.70 - 10.72s | Act III: Aur tumne suna hoga
+      //                            (8.70s) sachhi mohabbat ke baare mein,
+      //                            (10.24s) lekin...
+      //                            Open diary pages flutter; gold wisps rise.
+      //  10.72 - 11.50s | Pause  : Text-free suspense; time slows to a heartbeat.
+      //  11.50 - 13.02s | Act IVa: Main tumhein karke bataunga,
+      //                            He sets glowing lotus diya afloat toward her.
+      //  13.02 - 13.60s | Pause  : Text-free silence; diya reaches her edge.
+      //  13.60 - 15.10s | Act IVb: Tum bas mera hokar dekh lena.
+      //                            Hands meet; warm golden glow fills courtyard.
+      //  15.10 - 15.882s| Outro  : Text-free warm twilight fade (audience waah).
+      //
+      // Diegetic AVS Marks (strictly embedded inside real scene objects):
+      //   1. Brushed brass base plate on stone-rail lantern (A · V · S)
+      //   2. Faintly etched keystone glass crest above courtyard arch (AVS)
+      //   3. Micro-engraved brass rim on floating lotus diya & reflection (AVS)
+      // =====================================================================
+
+      const W = 1080;
+      const H = 1920;
+      const DURATION = 15.882;
+
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+
+      // Seeded deterministic PRNG (Mulberry32)
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let z = Math.imul(a ^ (a >>> 15), 1 | a);
+          z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z;
+          return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => {
+        const x = clamp(u, 0, 1);
+        return x * x * (3 - 2 * x);
+      };
+      const easeOutCubic = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const easeInOutSine = (u) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u, 0, 1));
+      const fadeEnv = (t, s, e, fin = 0.18, fout = 0.20) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+      const mixRgb = (c1, c2, u) => {
+        const f = clamp(u, 0, 1);
+        return [
+          Math.round(lerp(c1[0], c2[0], f)),
+          Math.round(lerp(c1[1], c2[1], f)),
+          Math.round(lerp(c1[2], c2[2], f)),
+        ];
+      };
+      const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${clamp(a, 0, 1).toFixed(4)})`;
+
+      // Pre-build deterministic offscreen film grain tile (fast subtle analog texture)
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 256;
+      grainCanvas.height = 256;
+      const gCtx = grainCanvas.getContext('2d');
+      const gImg = gCtx.createImageData(256, 256);
+      const gRng = mulberry32(91827364);
+      for (let i = 0; i < gImg.data.length; i += 4) {
+        const v = Math.floor(118 + (gRng() - 0.5) * 60);
+        gImg.data[i] = v;
+        gImg.data[i + 1] = v;
+        gImg.data[i + 2] = Math.min(255, v + 6);
+        gImg.data[i + 3] = 20;
+      }
+      gCtx.putImageData(gImg, 0, 0);
+
+      // Pre-build transparent sculpted crescent moon via destination-out cutout
+      const moonCanvas = document.createElement('canvas');
+      moonCanvas.width = 300;
+      moonCanvas.height = 300;
+      const mCtx = moonCanvas.getContext('2d');
+      (() => {
+        const cx = 150;
+        const cy = 150;
+        const r = 82;
+        const disc = mCtx.createRadialGradient(cx - 26, cy - 22, 8, cx, cy, r + 4);
+        disc.addColorStop(0.0, 'rgba(255, 252, 238, 1)');
+        disc.addColorStop(0.65, 'rgba(232, 238, 250, 0.96)');
+        disc.addColorStop(1.0, 'rgba(182, 204, 238, 0.88)');
+        mCtx.fillStyle = disc;
+        mCtx.beginPath();
+        mCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        mCtx.fill();
+
+        // Subtle surface craters before hollowing crescent
+        const cRng = mulberry32(771122);
+        for (let i = 0; i < 16; i++) {
+          const ang = cRng() * Math.PI * 2;
+          const dist = cRng() * r * 0.72;
+          const cr = 3 + cRng() * 11;
+          mCtx.fillStyle = 'rgba(148, 166, 198, 0.14)';
+          mCtx.beginPath();
+          mCtx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, cr, 0, Math.PI * 2);
+          mCtx.fill();
+        }
+
+        // Hollow out shadow side with true transparency (no dark cover circle)
+        mCtx.globalCompositeOperation = 'destination-out';
+        const cut = mCtx.createRadialGradient(cx + 42, cy - 24, r * 0.76, cx + 42, cy - 24, r * 0.99);
+        cut.addColorStop(0.0, 'rgba(0,0,0,1)');
+        cut.addColorStop(0.88, 'rgba(0,0,0,0.98)');
+        cut.addColorStop(1.0, 'rgba(0,0,0,0)');
+        mCtx.fillStyle = cut;
+        mCtx.beginPath();
+        mCtx.arc(cx + 42, cy - 24, r * 0.99, 0, Math.PI * 2);
+        mCtx.fill();
+        mCtx.globalCompositeOperation = 'source-over';
+      })();
+
+      // Seeded world data
+      const rng = mulberry32(202612317);
+
+      const STARS = Array.from({ length: 130 }, () => ({
+        x: rng() * W,
+        y: rng() * 980,
+        r: 0.6 + rng() * 2.0,
+        a: 0.28 + rng() * 0.70,
+        phase: rng() * Math.PI * 2,
+        spd: 0.9 + rng() * 2.1,
+        tint: rng() > 0.72 ? [255, 232, 190] : [206, 224, 255],
+      }));
+
+      const CLOUDS = Array.from({ length: 8 }, (_, i) => ({
+        x: -220 + i * 220 + (rng() - 0.5) * 90,
+        y: 190 + rng() * 440,
+        sc: 0.8 + rng() * 0.75,
+        spd: 5 + rng() * 8,
+        puffs: Array.from({ length: 8 }, () => ({
+          dx: (rng() - 0.5) * 190,
+          dy: (rng() - 0.5) * 52,
+          rx: 56 + rng() * 82,
+          ry: 24 + rng() * 34,
+          al: 0.08 + rng() * 0.11,
+        })),
+      }));
+
+      const RIDGE_FAR = Array.from({ length: 14 }, (_, i) => ({
+        x: (i / 13) * (W + 260) - 130,
+        y: 780 - Math.sin(i * 0.65) * 85 - rng() * 65,
+      }));
+      const RIDGE_MID = Array.from({ length: 14 }, (_, i) => ({
+        x: (i / 13) * (W + 260) - 130,
+        y: 860 - Math.cos(i * 0.82) * 55 - rng() * 48,
+      }));
+
+      const JASMINE_PETALS = Array.from({ length: 42 }, () => ({
+        x: rng() * (W + 200) - 100,
+        y: rng() * H,
+        sz: 4.5 + rng() * 7.5,
+        vx: -26 - rng() * 46,
+        vy: 18 + rng() * 34,
+        rot: rng() * Math.PI * 2,
+        rotSpd: (rng() - 0.5) * 2.2,
+        swayPh: rng() * Math.PI * 2,
+        swayAmp: 14 + rng() * 24,
+        depth: 0.4 + rng() * 0.85,
+        goldTint: rng() > 0.62,
+      }));
+
+      const FIREFLIES = Array.from({ length: 34 }, () => ({
+        x: 90 + rng() * (W - 180),
+        y: 420 + rng() * 980,
+        r: 2.2 + rng() * 3.8,
+        ph: rng() * Math.PI * 2,
+        spd: 0.8 + rng() * 1.4,
+        ax: 20 + rng() * 44,
+        ay: 16 + rng() * 36,
+        warm: rng() > 0.25,
+      }));
+
+      const DUST_MOTES = Array.from({ length: 58 }, () => ({
+        x: rng() * W,
+        y: rng() * H,
+        r: 1.0 + rng() * 2.2,
+        vx: -6 + rng() * 14,
+        vy: -8 - rng() * 14,
+        ph: rng() * Math.PI * 2,
+      }));
+
+      // Distant veranda witnesses (appear warm-lit during "logon se poochh kar dekh lena")
+      const WITNESSES = [
+        { x: 165, archIdx: 0, h: 112, delay: 0.00, lean: 0.03 },
+        { x: 300, archIdx: 1, h: 106, delay: 0.14, lean: -0.02 },
+        { x: 465, archIdx: 2, h: 116, delay: 0.26, lean: 0.02 },
+        { x: 655, archIdx: 3, h: 108, delay: 0.36, lean: -0.03 },
+        { x: 825, archIdx: 4, h: 114, delay: 0.48, lean: 0.01 },
+      ];
+
+      // Camera kinematics: one continuous courtyard world, 4 poetic framing moves
+      function getCamera(t) {
+        let zoom = 1.0;
+        let panX = 0;
+        let panY = 0;
+
+        // Act I (0-3.98s): Wide establishing haveli courtyard drifting gently closer
+        const a1 = easeInOutSine(t / 3.98);
+        zoom = lerp(1.0, 1.045, a1);
+        panY = lerp(0, -14, a1);
+        panX = Math.sin(t * 0.42) * 5;
+
+        // Act II (3.98-7.70s): Push smoothly toward mirror pool & distant veranda arches
+        if (t >= 3.98) {
+          const a2 = easeInOutSine((t - 3.98) / 3.72);
+          zoom = lerp(1.045, 1.09, a2);
+          panX = lerp(panX, -22, a2);
+          panY = lerp(-14, 18, a2);
+        }
+
+        // Act III (7.70-11.50s): Slightly widen & lift to reveal open poetry diary + her arrival
+        if (t >= 7.70) {
+          const a3 = easeInOutSine((t - 7.70) / 3.80);
+          zoom = lerp(1.09, 1.035, a3);
+          panX = lerp(-22, 16, a3);
+          panY = lerp(18, -24, a3);
+        }
+
+        // Act IV (11.50-15.882s): Intimate steady push-in framing both silhouettes & floating diya
+        if (t >= 11.50) {
+          const a4 = easeInOutSine((t - 11.50) / 4.38);
+          zoom = lerp(1.035, 1.125, a4);
+          panX = lerp(16, 4, a4);
+          panY = lerp(-24, -8, a4);
+        }
+
+        return { zoom, panX, panY };
+      }
+
+      // Compute scene mood warmth (cool moonlit indigo -> warm golden devotion in Act IV)
+      function getWarmth(t) {
+        const w2 = 0.22 * smooth((t - 5.1) / 1.4);
+        const w4 = 0.78 * smooth((t - 11.5) / 3.2);
+        return clamp(0.10 + w2 + w4, 0, 1);
+      }
+
+      // Wind gust pulse around "kabhi aazma kar dekh lena" (1.56 - 3.05s)
+      function getWind(t) {
+        const base = 0.35 + 0.12 * Math.sin(t * 0.9);
+        const gust = 1.65 * Math.exp(-Math.pow((t - 2.15) / 0.62, 2));
+        const hush = 0.45 * Math.exp(-Math.pow((t - 11.05) / 0.55, 2));
+        return Math.max(0.10, base + gust - hush);
+      }
+
+      // Helper: soft organic Mughal pointed arch path
+      function traceMughalArch(x, baseY, w, h) {
+        const half = w * 0.5;
+        const springY = baseY - h * 0.58;
+        ctx.beginPath();
+        ctx.moveTo(x - half, baseY);
+        ctx.lineTo(x - half, springY);
+        ctx.bezierCurveTo(x - half, springY - h * 0.28, x - half * 0.36, baseY - h * 0.90, x, baseY - h);
+        ctx.bezierCurveTo(x + half * 0.36, baseY - h * 0.90, x + half, springY - h * 0.28, x + half, springY);
+        ctx.lineTo(x + half, baseY);
+        ctx.closePath();
+      }
+
+      // Helper: feathery light shaft
+      function drawLightShaft(x1, y1, x2, y2, wTop, wBot, color, alpha) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        const layers = [
+          { scale: 1.0, a: alpha * 0.38 },
+          { scale: 0.62, a: alpha * 0.55 },
+          { scale: 0.30, a: alpha * 0.45 },
+        ];
+        for (const l of layers) {
+          const wt = wTop * l.scale * 0.5;
+          const wb = wBot * l.scale * 0.5;
+          const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+          grad.addColorStop(0.0, rgba(color, 0));
+          grad.addColorStop(0.18, rgba(color, l.a));
+          grad.addColorStop(0.68, rgba(color, l.a * 0.55));
+          grad.addColorStop(1.0, rgba(color, 0));
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(x1 + nx * wt, y1 + ny * wt);
+          ctx.lineTo(x2 + nx * wb, y2 + ny * wb);
+          ctx.lineTo(x2 - nx * wb, y2 - ny * wb);
+          ctx.lineTo(x1 - nx * wt, y1 - ny * wt);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Helper: smooth ridge polygon
+      function drawRidge(pts, baseColor, hazeColor) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, H);
+        ctx.lineTo(pts[0].x, pts[0].y);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+          const my = (pts[i].y + pts[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+        }
+        const last = pts[pts.length - 1];
+        ctx.lineTo(last.x, last.y);
+        ctx.lineTo(last.x, H);
+        ctx.closePath();
+        const g = ctx.createLinearGradient(0, pts[0].y - 110, 0, 1080);
+        g.addColorStop(0, rgba(baseColor, 0.96));
+        g.addColorStop(1, rgba(hazeColor, 0.98));
+        ctx.fillStyle = g;
+        ctx.fill();
+      }
+
+      // Helper: soft multi-puff radial cloud cluster
+      function drawCloudCluster(c, t, tint) {
+        const wrapW = W + 520;
+        const cx = (((c.x + t * c.spd) % wrapW) + wrapW) % wrapW - 260;
+        ctx.save();
+        ctx.translate(cx, c.y);
+        ctx.scale(c.sc, c.sc);
+        for (const p of c.puffs) {
+          ctx.save();
+          ctx.translate(p.dx, p.dy);
+          ctx.scale(1, p.ry / p.rx);
+          const g = ctx.createRadialGradient(0, 0, 4, 0, 0, p.rx);
+          g.addColorStop(0.0, rgba(tint, p.al));
+          g.addColorStop(0.55, rgba(tint, p.al * 0.45));
+          g.addColorStop(1.0, rgba(tint, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.rx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // Helper: organic glowing flame + curly bezier smoke wisp
+      function drawFlame(x, y, scale, t, tilt, strength = 1.0) {
+        const flick = 0.90 + 0.10 * Math.sin(t * 17.3 + x * 0.03) + 0.06 * Math.sin(t * 29.1);
+        const h = 34 * scale * flick * strength;
+        const w = 13 * scale * (0.95 + 0.05 * Math.sin(t * 13.7));
+        const sway = tilt * 14 * scale + Math.sin(t * 10.5 + x) * 2.5 * scale;
+
+        // Wide amber halo
+        const halo = ctx.createRadialGradient(x, y - h * 0.4, 2, x, y - h * 0.4, 130 * scale * strength);
+        halo.addColorStop(0.0, rgba([255, 224, 140], 0.42 * strength));
+        halo.addColorStop(0.35, rgba([255, 168, 72], 0.18 * strength));
+        halo.addColorStop(1.0, rgba([255, 120, 40], 0));
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(x, y - h * 0.4, 130 * scale * strength, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer orange tongue
+        ctx.fillStyle = rgba([255, 162, 58], 0.92);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.bezierCurveTo(x - w, y - h * 0.25, x - w * 0.75 + sway * 0.5, y - h * 0.72, x + sway, y - h);
+        ctx.bezierCurveTo(x + w * 0.8 + sway * 0.5, y - h * 0.68, x + w, y - h * 0.25, x, y);
+        ctx.fill();
+
+        // Inner cream-white core
+        ctx.fillStyle = rgba([255, 248, 214], 0.96);
+        ctx.beginPath();
+        ctx.moveTo(x, y - 2 * scale);
+        ctx.bezierCurveTo(x - w * 0.45, y - h * 0.22, x - w * 0.35 + sway * 0.4, y - h * 0.52, x + sway * 0.75, y - h * 0.68);
+        ctx.bezierCurveTo(x + w * 0.35 + sway * 0.4, y - h * 0.50, x + w * 0.45, y - h * 0.22, x, y - 2 * scale);
+        ctx.fill();
+
+        // Curly bezier incense/heat wisp rising softly
+        ctx.save();
+        ctx.strokeStyle = rgba([255, 238, 208], 0.14 * strength);
+        ctx.lineWidth = Math.max(1.2, 2.2 * scale);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        const wx = x + sway;
+        const wy = y - h - 4 * scale;
+        const ph = t * 1.9 + x * 0.05;
+        ctx.moveTo(wx, wy);
+        ctx.bezierCurveTo(
+          wx + Math.sin(ph) * 14 * scale + tilt * 18 * scale,
+          wy - 28 * scale,
+          wx - Math.cos(ph * 1.2) * 18 * scale + tilt * 34 * scale,
+          wy - 56 * scale,
+          wx + Math.sin(ph * 0.8) * 20 * scale + tilt * 52 * scale,
+          wy - 88 * scale
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw sky, stars, drifting clouds, crescent moon & volumetric rays
+      function drawSkyAndMoon(t, warmth) {
+        const topCol = mixRgb([7, 14, 30], [18, 19, 38], warmth * 0.75);
+        const midCol = mixRgb([16, 33, 60], [34, 35, 62], warmth * 0.85);
+        const horCol = mixRgb([36, 56, 86], [96, 68, 76], warmth * 0.92);
+        const sky = ctx.createLinearGradient(0, 0, 0, 960);
+        sky.addColorStop(0.0, rgba(topCol, 1));
+        sky.addColorStop(0.55, rgba(midCol, 1));
+        sky.addColorStop(1.0, rgba(horCol, 1));
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, 1080);
+
+        // Golden aurora horizon blush blooms gently during Act IV vow
+        const blushA = smooth((t - 12.2) / 2.6) * 0.34;
+        if (blushA > 0.004) {
+          const ag = ctx.createRadialGradient(540, 860, 40, 540, 860, 620);
+          ag.addColorStop(0.0, rgba([255, 196, 126], blushA));
+          ag.addColorStop(0.45, rgba([218, 128, 102], blushA * 0.42));
+          ag.addColorStop(1.0, rgba([80, 52, 92], 0));
+          ctx.fillStyle = ag;
+          ctx.fillRect(0, 260, W, 720);
+        }
+
+        // Twinkling stars
+        for (const s of STARS) {
+          const tw = 0.52 + 0.48 * Math.sin(t * s.spd + s.phase);
+          const al = s.a * tw;
+          ctx.fillStyle = rgba(s.tint, al);
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+          if (s.r > 1.85 && tw > 0.78) {
+            ctx.strokeStyle = rgba(s.tint, al * 0.45);
+            ctx.lineWidth = 1.0;
+            const d = s.r * 3.6;
+            ctx.beginPath();
+            ctx.moveTo(s.x - d, s.y);
+            ctx.lineTo(s.x + d, s.y);
+            ctx.moveTo(s.x, s.y - d);
+            ctx.lineTo(s.x, s.y + d);
+            ctx.stroke();
+          }
+        }
+
+        // Sculpted moon halo + destination-out crescent moon
+        const moonX = 770 + Math.sin(t * 0.15) * 6;
+        const moonY = 320 + Math.cos(t * 0.12) * 4;
+        const mh = ctx.createRadialGradient(moonX, moonY, 16, moonX, moonY, 340);
+        mh.addColorStop(0.0, rgba([232, 240, 255], 0.30));
+        mh.addColorStop(0.32, rgba([168, 198, 242], 0.14));
+        mh.addColorStop(0.7, rgba([92, 128, 186], 0.05));
+        mh.addColorStop(1.0, rgba([60, 90, 140], 0));
+        ctx.fillStyle = mh;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 340, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.drawImage(moonCanvas, moonX - 150, moonY - 150);
+
+        // Multi-puff drifting night clouds passing softly below moon
+        const cloudTint = mixRgb([124, 152, 198], [186, 148, 138], warmth * 0.55);
+        for (let i = 0; i < CLOUDS.length; i++) {
+          drawCloudCluster(CLOUDS[i], t, cloudTint);
+        }
+
+        // Feathered volumetric moonbeams sweeping diagonally over courtyard
+        const beamPulse = 0.09 + 0.025 * Math.sin(t * 0.65);
+        const beamCol = mixRgb([188, 214, 255], [255, 224, 178], warmth * 0.45);
+        drawLightShaft(moonX - 20, moonY + 18, 330, 1240, 110, 420, beamCol, beamPulse);
+        drawLightShaft(moonX - 45, moonY + 35, 580, 1340, 72, 260, beamCol, beamPulse * 0.85);
+        drawLightShaft(moonX + 10, moonY + 42, 820, 1200, 60, 220, beamCol, beamPulse * 0.58);
+
+        // Layered distant misty hills
+        drawRidge(RIDGE_FAR, mixRgb([20, 34, 58], [38, 34, 52], warmth * 0.65), mixRgb([14, 22, 42], [28, 24, 38], warmth * 0.7));
+        // Mist ribbon between hills
+        const mg = ctx.createLinearGradient(0, 760, 0, 960);
+        mg.addColorStop(0.0, rgba([166, 190, 228], 0));
+        mg.addColorStop(0.5, rgba(mixRgb([166, 190, 228], [234, 186, 152], warmth * 0.65), 0.14));
+        mg.addColorStop(1.0, rgba([16, 26, 46], 0));
+        ctx.fillStyle = mg;
+        ctx.fillRect(0, 760, W, 200);
+
+        drawRidge(RIDGE_MID, mixRgb([14, 24, 42], [28, 24, 36], warmth * 0.72), mixRgb([10, 17, 30], [20, 18, 28], warmth * 0.75));
+      }
+
+      // Background haveli veranda colonnade + distant warm witnesses (Act II reveal!)
+      function drawVeranda(t, warmth) {
+        const floorY = 985;
+        // Back wall silhouette
+        const wallGrad = ctx.createLinearGradient(0, 680, 0, floorY);
+        wallGrad.addColorStop(0.0, rgba(mixRgb([18, 28, 48], [34, 27, 39], warmth * 0.7), 1));
+        wallGrad.addColorStop(1.0, rgba(mixRgb([12, 18, 32], [24, 19, 28], warmth * 0.7), 1));
+        ctx.fillStyle = wallGrad;
+        ctx.fillRect(-40, 710, W + 80, floorY - 710);
+
+        // Decorative rooftop parapet battlements (chhatri / kangura hint)
+        ctx.fillStyle = rgba(mixRgb([24, 38, 62], [48, 36, 48], warmth * 0.6), 1);
+        ctx.fillRect(-40, 700, W + 80, 22);
+        for (let x = 20; x < W; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 700);
+          ctx.quadraticCurveTo(x + 16, 678, x + 32, 700);
+          ctx.fill();
+        }
+        // Subtle twin dome silhouettes in distance
+        const drawDome = (dx, baseY, dr) => {
+          ctx.fillStyle = rgba(mixRgb([18, 30, 50], [36, 28, 40], warmth * 0.6), 0.92);
+          ctx.beginPath();
+          ctx.moveTo(dx - dr, baseY);
+          ctx.bezierCurveTo(dx - dr * 1.08, baseY - dr * 0.85, dx - dr * 0.35, baseY - dr * 1.25, dx, baseY - dr * 1.48);
+          ctx.bezierCurveTo(dx + dr * 0.35, baseY - dr * 1.25, dx + dr * 1.08, baseY - dr * 0.85, dx + dr, baseY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillRect(dx - 1.5, baseY - dr * 1.72, 3, dr * 0.28);
+        };
+        drawDome(180, 700, 44);
+        drawDome(900, 700, 40);
+
+        // Five veranda arches
+        const archStarts = [130, 325, 520, 715, 910];
+        const lampTrigger = smooth((t - 5.15) / 1.15); // "logon se poochh kar dekh lena"
+        const baseGlow = 0.24 + 0.76 * lampTrigger;
+
+        for (let i = 0; i < archStarts.length; i++) {
+          const ax = archStarts[i];
+          const aw = 142;
+          const ah = 212;
+          // Recessed archway shadow / warm interior
+          traceMughalArch(ax, floorY, aw, ah);
+          const inGlow = ctx.createRadialGradient(ax, floorY - 96, 12, ax, floorY - 76, 120);
+          const eachLit = clamp(baseGlow - i * 0.04, 0.16, 1.0);
+          inGlow.addColorStop(0.0, rgba([255, 198, 112], 0.44 * eachLit));
+          inGlow.addColorStop(0.55, rgba([168, 98, 56], 0.28 * eachLit));
+          inGlow.addColorStop(1.0, rgba([10, 14, 24], 0.96));
+          ctx.fillStyle = inGlow;
+          ctx.fill();
+
+          // Carved trim around arch edge
+          ctx.strokeStyle = rgba(mixRgb([76, 98, 134], [198, 152, 102], 0.3 + eachLit * 0.45), 0.36);
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          // Small hanging oil lamp inside each arch
+          const lx = ax;
+          const ly = floorY - ah + 56;
+          const sway = Math.sin(t * 1.45 + i * 1.1) * (2.5 + getWind(t) * 2.5);
+          ctx.strokeStyle = rgba([180, 160, 130], 0.5);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(lx, floorY - ah + 8);
+          ctx.lineTo(lx + sway, ly);
+          ctx.stroke();
+          ctx.fillStyle = rgba([148, 108, 66], 0.9);
+          ctx.beginPath();
+          ctx.ellipse(lx + sway, ly + 4, 8, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          drawFlame(lx + sway, ly + 1, 0.38, t + i * 0.7, getWind(t) * 0.08, 0.45 + 0.55 * eachLit);
+        }
+
+        // Distant silhouetted witnesses pausing inside arches to acknowledge ("logon se poochh...")
+        for (let i = 0; i < WITNESSES.length; i++) {
+          const wt = WITNESSES[i];
+          const appear = smooth((t - (5.05 + wt.delay)) / 0.85);
+          if (appear <= 0.02) continue;
+          const ax = archStarts[wt.archIdx];
+          const fadeOut = 1 - 0.38 * smooth((t - 11.4) / 2.2);
+          const al = appear * fadeOut * 0.82;
+          const wx = ax + (i % 2 === 0 ? -18 : 22);
+          const wy = floorY;
+          const wh = wt.h;
+          ctx.save();
+          ctx.globalAlpha = al;
+          ctx.translate(wx, wy);
+          ctx.rotate(Math.sin(t * 0.9 + i) * wt.lean);
+          // Warm rim behind silhouette
+          ctx.fillStyle = rgba([20, 18, 28], 0.92);
+          ctx.beginPath();
+          ctx.moveTo(-16, 0);
+          ctx.bezierCurveTo(-18, -wh * 0.45, -14, -wh * 0.72, 0, -wh * 0.78);
+          ctx.bezierCurveTo(14, -wh * 0.72, 18, -wh * 0.45, 16, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(0, -wh * 0.86, 11, 0, Math.PI * 2);
+          ctx.fill();
+          // Tiny warm lantern shoulder rim
+          ctx.strokeStyle = rgba([255, 206, 134], 0.48 * lampTrigger);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, -wh * 0.86, 11.5, -Math.PI * 0.8, Math.PI * 0.15);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Courtyard stone floor & crystal-clear mirror reflection pool
+      function drawCourtyardAndPool(t, warmth, diyaX, diyaY, diyaOnWater) {
+        const floorTop = 985;
+        // Stone floor gradient
+        const fg = ctx.createLinearGradient(0, floorTop, 0, H);
+        fg.addColorStop(0.0, rgba(mixRgb([18, 26, 44], [34, 28, 38], warmth * 0.65), 1));
+        fg.addColorStop(0.28, rgba(mixRgb([13, 19, 34], [24, 20, 30], warmth * 0.72), 1));
+        fg.addColorStop(1.0, rgba(mixRgb([6, 9, 18], [12, 10, 16], warmth * 0.75), 1));
+        ctx.fillStyle = fg;
+        ctx.fillRect(-60, floorTop, W + 120, H - floorTop + 80);
+
+        // Perspective sandstone flagstone lines
+        ctx.strokeStyle = rgba([132, 152, 188], 0.08);
+        ctx.lineWidth = 1.5;
+        const vpX = 540;
+        const vpY = 820;
+        for (let i = -8; i <= 8; i++) {
+          ctx.beginPath();
+          ctx.moveTo(vpX + i * 68, floorTop);
+          ctx.lineTo(vpX + i * 210, H);
+          ctx.stroke();
+        }
+        for (let y = floorTop + 24; y < H; y += (y - floorTop) * 0.24 + 28) {
+          ctx.beginPath();
+          ctx.moveTo(-40, y);
+          ctx.lineTo(W + 40, y);
+          ctx.stroke();
+        }
+
+        // Shallow stone courtyard reflection pool (focal mirror!)
+        const poolY = 1095;
+        const poolH = 325;
+        const poolL = 135;
+        const poolR = 945;
+        const poolCx = 540;
+
+        // Outer carved stone coping lip (terrace walkway behind pool holds characters cleanly)
+        ctx.save();
+        ctx.fillStyle = rgba(mixRgb([38, 48, 70], [64, 52, 56], warmth * 0.65), 1);
+        ctx.beginPath();
+        ctx.moveTo(poolL - 28, poolY - 22);
+        ctx.lineTo(poolR + 28, poolY - 22);
+        ctx.lineTo(poolR + 86, poolY + poolH + 22);
+        ctx.lineTo(poolL - 86, poolY + poolH + 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = rgba(mixRgb([138, 162, 202], [238, 198, 144], 0.25 + warmth * 0.45), 0.30);
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // Decorative carved stone lotus-tile border along foreground edge below pool
+        const borderY = poolY + poolH + 54;
+        ctx.strokeStyle = rgba(mixRgb([108, 128, 162], [202, 162, 114], warmth * 0.55), 0.14);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(90, borderY);
+        ctx.lineTo(990, borderY);
+        ctx.moveTo(90, borderY + 26);
+        ctx.lineTo(990, borderY + 26);
+        ctx.stroke();
+        for (let bx = 130; bx <= 950; bx += 68) {
+          ctx.beginPath();
+          ctx.moveTo(bx, borderY + 4);
+          ctx.lineTo(bx + 12, borderY + 13);
+          ctx.lineTo(bx, borderY + 22);
+          ctx.lineTo(bx - 12, borderY + 13);
+          ctx.closePath();
+          ctx.stroke();
+        }
+        // Subtle ambient lantern/moonlight floor bounce below pool
+        const floorBounce = ctx.createRadialGradient(540, poolY + poolH + 90, 30, 540, poolY + poolH + 140, 480);
+        floorBounce.addColorStop(0.0, rgba(mixRgb([88, 118, 168], [198, 144, 88], warmth), 0.14));
+        floorBounce.addColorStop(1.0, rgba([8, 12, 24], 0));
+        ctx.fillStyle = floorBounce;
+        ctx.fillRect(60, poolY + poolH + 18, W - 120, 480);
+
+        // Pool water clip path (perspective trapezoid)
+        ctx.beginPath();
+        ctx.moveTo(poolL, poolY);
+        ctx.lineTo(poolR, poolY);
+        ctx.lineTo(poolR + 62, poolY + poolH);
+        ctx.lineTo(poolL - 62, poolY + poolH);
+        ctx.closePath();
+        ctx.clip();
+
+        // Mirror water gradient
+        const wg = ctx.createLinearGradient(0, poolY, 0, poolY + poolH);
+        wg.addColorStop(0.0, rgba(mixRgb([22, 42, 74], [54, 42, 58], warmth * 0.72), 1));
+        wg.addColorStop(0.55, rgba(mixRgb([12, 25, 48], [26, 22, 34], warmth * 0.76), 1));
+        wg.addColorStop(1.0, rgba(mixRgb([8, 15, 30], [16, 13, 22], warmth * 0.8), 1));
+        ctx.fillStyle = wg;
+        ctx.fillRect(poolL - 70, poolY - 10, poolR - poolL + 140, poolH + 20);
+
+        // Soft feathered moon reflection glow (zero hard rectangle edges!)
+        const moonRefX = 720;
+        const mrg = ctx.createRadialGradient(moonRefX, poolY + 86, 12, moonRefX, poolY + 135, 225);
+        mrg.addColorStop(0.0, rgba([224, 236, 255], 0.25));
+        mrg.addColorStop(0.42, rgba([168, 198, 240], 0.11));
+        mrg.addColorStop(0.80, rgba([110, 146, 204], 0.03));
+        mrg.addColorStop(1.0, rgba([80, 118, 180], 0));
+        ctx.fillStyle = mrg;
+        ctx.fillRect(moonRefX - 240, poolY, 480, poolH);
+
+        // Soft upside-down reflected silhouettes of both characters standing behind pool!
+        const drawSilReflection = (sx, col, alpha) => {
+          if (alpha <= 0.01) return;
+          ctx.save();
+          ctx.translate(sx, poolY + 2);
+          ctx.scale(1, -0.58);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = rgba(col, 0.72);
+          ctx.beginPath();
+          ctx.moveTo(-36, 0);
+          ctx.bezierCurveTo(-38, -110, -34, -180, -18, -210);
+          ctx.quadraticCurveTo(0, -220, 20, -208);
+          ctx.bezierCurveTo(36, -172, 38, -104, 38, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(2, -242, 24, 28, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+        const refHeWalk = easeInOutSine((t - 11.4) / 1.8);
+        const refHeX = lerp(352, 466, refHeWalk);
+        drawSilReflection(refHeX, [18, 28, 48], 0.28 + 0.10 * smooth((t - 3.8) / 0.8));
+        const refSheEnter = smooth((t - 6.85) / 0.65);
+        const refSheX = lerp(890, 686, easeInOutSine((t - 6.95) / 3.9)) - lerp(0, 62, easeInOutSine((t - 13.40) / 1.15));
+        drawSilReflection(refSheX, [44, 30, 46], 0.26 * refSheEnter);
+
+        // Curved bezier wave shimmer lines across pool
+        const wind = getWind(t);
+        for (let i = 0; i < 24; i++) {
+          const frac = i / 23;
+          const ry = poolY + 14 + frac * (poolH - 22);
+          const span = lerp(42, 135, frac) * (0.7 + 0.3 * Math.sin(t * 1.9 + i * 0.9));
+          const sx = moonRefX + Math.sin(t * 1.6 + i * 0.8) * (14 + wind * 8);
+          ctx.strokeStyle = rgba([228, 238, 255], lerp(0.18, 0.06, frac) * (0.7 + 0.3 * Math.sin(t * 2.5 + i)));
+          ctx.lineWidth = lerp(1.2, 2.5, frac);
+          ctx.beginPath();
+          ctx.moveTo(sx - span, ry);
+          ctx.bezierCurveTo(
+            sx - span * 0.33, ry + Math.sin(t * 2.2 + i) * 3.5,
+            sx + span * 0.33, ry - Math.sin(t * 2.0 + i * 1.3) * 3.5,
+            sx + span, ry
+          );
+          ctx.stroke();
+        }
+
+        // Act II clarity ripple rings ("Kirdaar saaf hai mera")
+        const rippleCenter = [395, 1185];
+        for (let r = 0; r < 4; r++) {
+          const rt = ((t - 3.9 + r * 0.75) % 3.0 + 3.0) % 3.0;
+          const rad = rt * 95 + 14;
+          const ra = (1 - rt / 3.0) * 0.28 * smooth((t - 3.8) / 0.5);
+          if (ra > 0.01) {
+            ctx.save();
+            ctx.translate(rippleCenter[0], rippleCenter[1]);
+            ctx.scale(1, 0.28);
+            ctx.strokeStyle = rgba(mixRgb([205, 224, 255], [255, 214, 146], warmth), ra);
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.arc(0, 0, rad, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Reflected warm veranda lamps shimmer (softly feathered ovals)
+        const archStarts = [130, 325, 520, 715, 910];
+        const lampLit = 0.24 + 0.76 * smooth((t - 5.15) / 1.15);
+        for (let i = 0; i < archStarts.length; i++) {
+          const rx = archStarts[i];
+          ctx.save();
+          ctx.translate(rx, poolY + 46);
+          ctx.scale(0.62, 1.45);
+          const lg = ctx.createRadialGradient(0, -14, 4, 0, 0, 56);
+          lg.addColorStop(0.0, rgba([255, 198, 112], 0.24 * lampLit));
+          lg.addColorStop(0.55, rgba([255, 162, 74], 0.08 * lampLit));
+          lg.addColorStop(1.0, rgba([255, 140, 56], 0));
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.arc(0, 0, 56, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Diegetic AVS Mark #3b: soft reflected water glint below floating lotus diya
+        if (diyaOnWater > 0.05) {
+          const drg = ctx.createRadialGradient(diyaX, diyaY + 28, 4, diyaX, diyaY + 34, 118);
+          drg.addColorStop(0.0, rgba([255, 214, 128], 0.42 * diyaOnWater));
+          drg.addColorStop(0.55, rgba([255, 154, 62], 0.16 * diyaOnWater));
+          drg.addColorStop(1.0, rgba([255, 120, 40], 0));
+          ctx.fillStyle = drg;
+          ctx.beginPath();
+          ctx.arc(diyaX, diyaY + 30, 118, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Concentric soft golden wake rings behind gliding diya
+          for (let k = 0; k < 3; k++) {
+            const kt = ((t * 1.1 + k * 0.45) % 1.35) / 1.35;
+            ctx.save();
+            ctx.translate(diyaX - kt * 28, diyaY + 8);
+            ctx.scale(1, 0.28);
+            ctx.strokeStyle = rgba([255, 224, 160], (1 - kt) * 0.30 * diyaOnWater);
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(0, 0, 26 + kt * 72, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Subtle mirrored AVS shimmer right under the diya
+          ctx.save();
+          ctx.translate(diyaX, diyaY + 46 + Math.sin(t * 2.4) * 2);
+          ctx.scale(1, -0.58);
+          ctx.font = `italic 500 18px ${SERIF}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = rgba([255, 222, 162], 0.22 * diyaOnWater);
+          ctx.fillText('A · V · S', 0, 0);
+          ctx.restore();
+        }
+
+        // Pool inner rim shadow for realism
+        ctx.strokeStyle = rgba([8, 12, 22], 0.65);
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(poolL, poolY);
+        ctx.lineTo(poolR, poolY);
+        ctx.stroke();
+
+        // Scattered floating jasmine petals resting on the water surface
+        for (let i = 0; i < 8; i++) {
+          const px = poolL + 75 + i * 98 + Math.sin(t * 0.7 + i * 1.7) * 14;
+          const py = poolY + 48 + ((i * 53) % 210) + Math.cos(t * 0.6 + i) * 6;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(i * 0.9 + Math.sin(t * 0.4 + i) * 0.2);
+          ctx.fillStyle = rgba([246, 238, 226], 0.62);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 7, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.restore(); // End pool clip
+        // Subtle water edge specular
+        ctx.strokeStyle = rgba([188, 212, 248], 0.14);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(poolL + 6, poolY + 2);
+        ctx.lineTo(poolR - 6, poolY + 2);
+        ctx.stroke();
+        void poolCx;
+      }
+
+      // Draw signature @avs_alfaaz minimalist rounded-coat character (expressive eyes, shaded face, flowing shawl/hair)
+      function drawCharacter(opts) {
+        const {
+          x, y, scale, facing, t,
+          coatCol, rimCol, scarfCol, isFemale,
+          armReach = 0, blinkSeed = 0, wind = 0.4,
+          lanternGlow = 0.0, alpha = 1.0,
+        } = opts;
+
+        ctx.save();
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+        ctx.translate(x, y);
+        ctx.scale(facing * scale, scale);
+
+        const breath = Math.sin(t * 1.9 + blinkSeed) * 2.2;
+        const headBob = Math.sin(t * 1.9 + blinkSeed - 0.6) * 1.5;
+
+        // Ground shadow ellipse
+        ctx.fillStyle = rgba([5, 8, 16], 0.48);
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 48, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Flowing tapered shawl/dupatta ribbons (female) or coat hem sway (male)
+        const sway = (12 + wind * 24) * (isFemale ? 1.25 : 0.72);
+        if (isFemale) {
+          for (let s = 0; s < 3; s++) {
+            const off = s * 5;
+            ctx.strokeStyle = rgba(mixRgb(scarfCol, rimCol, s * 0.25), 0.72 - s * 0.16);
+            ctx.lineWidth = 13 - s * 3.5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-14, -184 + breath + off);
+            ctx.bezierCurveTo(
+              -36 - sway * 0.45, -135 + Math.sin(t * 2.4 + s) * 8,
+              -52 - sway * 0.85, -80 - Math.cos(t * 2.1 + s) * 10,
+              -38 - sway * 1.15 - s * 6, -32 + Math.sin(t * 2.8 + s) * 9
+            );
+            ctx.stroke();
+          }
+        }
+
+        // Tall minimalist rounded-coat body
+        const coatGrad = ctx.createLinearGradient(-44, -220, 44, 0);
+        coatGrad.addColorStop(0.0, rgba(coatCol, 1));
+        coatGrad.addColorStop(0.75, rgba(mixRgb(coatCol, [12, 16, 26], 0.45), 1));
+        coatGrad.addColorStop(1.0, rgba(mixRgb(coatCol, rimCol, 0.30 + lanternGlow * 0.35), 1));
+        ctx.fillStyle = coatGrad;
+
+        ctx.beginPath();
+        const hemW = isFemale ? 46 : 38;
+        ctx.moveTo(-hemW - wind * 4, 0);
+        ctx.bezierCurveTo(-42, -98, -38, -172 + breath, -22, -206 + breath);
+        ctx.quadraticCurveTo(0, -218 + breath, 24, -204 + breath);
+        ctx.bezierCurveTo(40, -166 + breath, 42 + armReach * 8, -96, hemW, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Warm rim-light edge along front shoulder/coat facing moon/lantern
+        ctx.strokeStyle = rgba(mixRgb(rimCol, [255, 214, 146], lanternGlow), 0.56 + lanternGlow * 0.25);
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(22, -204 + breath);
+        ctx.bezierCurveTo(38, -166 + breath, 40, -96, hemW - 2, -6);
+        ctx.stroke();
+
+        // Coat scarf/collar accent
+        ctx.fillStyle = rgba(scarfCol, 0.92);
+        ctx.beginPath();
+        ctx.moveTo(-22, -198 + breath);
+        ctx.quadraticCurveTo(2, -182 + breath, 24, -198 + breath);
+        ctx.quadraticCurveTo(20, -178 + breath, 0, -172 + breath);
+        ctx.quadraticCurveTo(-20, -178 + breath, -22, -198 + breath);
+        ctx.fill();
+
+        // Draped reaching / holding sleeve + warm shaded hand
+        if (opts.holdLamp && armReach <= 0.02) {
+          const sx = 16;
+          const sy = -176 + breath;
+          const ex = 48;
+          const ey = -114 + breath;
+          ctx.strokeStyle = rgba(mixRgb(coatCol, rimCol, 0.14), 0.98);
+          ctx.lineWidth = 22;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.quadraticCurveTo(sx + 10, sy + 52, ex, ey);
+          ctx.stroke();
+          ctx.strokeStyle = rgba([255, 222, 160], 0.42);
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(sx + 6, sy + 8);
+          ctx.quadraticCurveTo(sx + 14, sy + 46, ex - 2, ey - 8);
+          ctx.stroke();
+          ctx.fillStyle = rgba([232, 192, 162], 1);
+          ctx.beginPath();
+          ctx.ellipse(ex + 5, ey + 2, 10, 6.5, -0.1, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (armReach > 0.01) {
+          const sx = 18;
+          const sy = -178 + breath;
+          const ex = lerp(34, 86, armReach);
+          const ey = lerp(-124, -142, armReach) + Math.sin(t * 2.0) * 1.4;
+          const cx1 = lerp(24, 48, armReach);
+          const cy1 = lerp(-126, -138, armReach);
+          // Tapered draped sleeve silhouette (feels like real cloak fabric, not a stick)
+          ctx.fillStyle = rgba(mixRgb(coatCol, rimCol, 0.14), 0.98);
+          ctx.beginPath();
+          ctx.moveTo(sx - 8, sy - 10);
+          ctx.quadraticCurveTo(cx1, cy1 - 12, ex, ey - 7);
+          ctx.lineTo(ex + 2, ey + 7);
+          ctx.quadraticCurveTo(cx1 - 4, cy1 + 20, sx - 6, sy + 20);
+          ctx.closePath();
+          ctx.fill();
+
+          // Warm golden-rim fold along upper sleeve
+          ctx.strokeStyle = rgba(mixRgb(rimCol, [255, 222, 160], lanternGlow), 0.56);
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sx - 2, sy - 8);
+          ctx.quadraticCurveTo(cx1, cy1 - 12, ex, ey - 7);
+          ctx.stroke();
+
+          // Subtle wrist cuff highlight
+          ctx.strokeStyle = rgba(scarfCol, 0.65);
+          ctx.lineWidth = 3.0;
+          ctx.beginPath();
+          ctx.moveTo(ex - 2, ey - 6);
+          ctx.lineTo(ex, ey + 6);
+          ctx.stroke();
+
+          // Warm hand
+          ctx.fillStyle = rgba(mixRgb([228, 188, 158], [255, 214, 174], lanternGlow * 0.5), 1);
+          ctx.beginPath();
+          ctx.ellipse(ex + 6, ey, 11, 7.2, -0.15, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Head (warm shaded profile)
+        const hx = 3;
+        const hy = -238 + headBob;
+        const skinGrad = ctx.createRadialGradient(hx + 12, hy - 8, 4, hx, hy, 31);
+        skinGrad.addColorStop(0.0, rgba(mixRgb([238, 200, 172], [255, 226, 192], lanternGlow * 0.55), 1));
+        skinGrad.addColorStop(0.65, rgba([196, 152, 128], 1));
+        skinGrad.addColorStop(1.0, rgba([124, 92, 84], 1));
+        ctx.fillStyle = skinGrad;
+        ctx.beginPath();
+        ctx.ellipse(hx, hy, 25, 29, 0.04, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tapered layered hair crown & soft blowing strands
+        ctx.fillStyle = rgba([20, 22, 34], 1);
+        if (isFemale) {
+          ctx.beginPath();
+          ctx.moveTo(hx - 24, hy + 8);
+          ctx.bezierCurveTo(hx - 30, hy - 22, hx - 8, hy - 36, hx + 14, hy - 28);
+          ctx.bezierCurveTo(hx + 24, hy - 22, hx + 22, hy - 14, hx + 10, hy - 14);
+          ctx.bezierCurveTo(hx - 4, hy - 14, hx - 12, hy - 4, hx - 12, hy + 16);
+          ctx.bezierCurveTo(hx - 14, hy + 38, hx - 28 - wind * 12, hy + 52, hx - 34 - wind * 20, hy + 68);
+          ctx.closePath();
+          ctx.fill();
+          // Fine rim hair wisp
+          ctx.strokeStyle = rgba(mixRgb(rimCol, [255, 222, 176], lanternGlow * 0.6), 0.36);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(hx - 18, hy - 26);
+          ctx.bezierCurveTo(hx - 4, hy - 36, hx + 12, hy - 30, hx + 20, hy - 18);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(hx - 24, hy + 4);
+          ctx.bezierCurveTo(hx - 30, hy - 20, hx - 12, hy - 36, hx + 12, hy - 30);
+          ctx.bezierCurveTo(hx + 26, hy - 26, hx + 26, hy - 12, hx + 16, hy - 12);
+          ctx.bezierCurveTo(hx + 2, hy - 18, hx - 8, hy - 12, hx - 12, hy + 6);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Expressive blinking eye (gentle natural blink every ~3.8s)
+        const blinkCycle = ((t + blinkSeed) % 3.8);
+        const blinkAmt = blinkCycle > 3.56 && blinkCycle < 3.74
+          ? Math.sin(((blinkCycle - 3.56) / 0.18) * Math.PI)
+          : 0;
+        const eyeX = hx + 12;
+        const eyeY = hy - 2;
+        const eyeH = Math.max(0.7, 3.8 * (1 - blinkAmt));
+        ctx.fillStyle = rgba([24, 20, 28], 0.92);
+        ctx.beginPath();
+        ctx.ellipse(eyeX, eyeY, 4.4, eyeH, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (blinkAmt < 0.45) {
+          ctx.fillStyle = rgba([255, 240, 212], 0.85);
+          ctx.beginPath();
+          ctx.arc(eyeX + 1.4, eyeY - 1.0, 1.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle eyebrow
+        ctx.strokeStyle = rgba([28, 22, 30], 0.72);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(eyeX - 5, eyeY - 7);
+        ctx.quadraticCurveTo(eyeX, eyeY - 9, eyeX + 5, eyeY - 6.5);
+        ctx.stroke();
+
+        // Subtle calm peaceful smile curve
+        ctx.strokeStyle = rgba([130, 88, 76], 0.58);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(hx + 10, hy + 12);
+        ctx.quadraticCurveTo(hx + 15, hy + 14.5, hx + 19, hy + 11.5);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Draw carved stone-balustrade hero lantern with Diegetic AVS Mark #1 on its brass plinth plate
+      function drawCornerLantern(x, y, t, wind) {
+        // Carved stone pillar base
+        const pg = ctx.createLinearGradient(x - 42, y, x + 42, y);
+        pg.addColorStop(0.0, rgba([30, 38, 56], 1));
+        pg.addColorStop(0.55, rgba([56, 66, 88], 1));
+        pg.addColorStop(1.0, rgba([24, 30, 44], 1));
+        ctx.fillStyle = pg;
+        ctx.fillRect(x - 40, y, 80, 195);
+        ctx.fillStyle = rgba([68, 78, 102], 1);
+        ctx.fillRect(x - 50, y - 16, 100, 18);
+
+        // Diegetic AVS Mark #1: Brushed brass plinth plate engraved on pillar
+        const px = x - 28;
+        const py = y + 36;
+        const plateG = ctx.createLinearGradient(px, py, px + 56, py + 24);
+        plateG.addColorStop(0.0, rgba([168, 128, 72], 0.92));
+        plateG.addColorStop(0.5, rgba([224, 184, 114], 0.96));
+        plateG.addColorStop(1.0, rgba([132, 98, 54], 0.92));
+        ctx.fillStyle = plateG;
+        ctx.fillRect(px, py, 56, 22);
+        ctx.strokeStyle = rgba([255, 224, 162], 0.55);
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(px + 1.5, py + 1.5, 53, 19);
+        ctx.font = `600 11px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = rgba([48, 30, 12], 0.88);
+        ctx.fillText('A·V·S', x, py + 11.5);
+
+        // Brass hexagonal lantern housing perched atop pillar
+        const ly = y - 16;
+        ctx.fillStyle = rgba([138, 102, 58], 1);
+        ctx.fillRect(x - 28, ly - 10, 56, 10);
+
+        // Warm glass chamber
+        const lg = ctx.createRadialGradient(x, ly - 44, 6, x, ly - 44, 46);
+        lg.addColorStop(0.0, rgba([255, 240, 190], 0.92));
+        lg.addColorStop(0.55, rgba([255, 178, 86], 0.55));
+        lg.addColorStop(1.0, rgba([142, 82, 42], 0.28));
+        ctx.fillStyle = lg;
+        ctx.fillRect(x - 22, ly - 76, 44, 66);
+
+        // Brass ribs & dome cap
+        ctx.strokeStyle = rgba([82, 58, 30], 0.95);
+        ctx.lineWidth = 3.0;
+        ctx.strokeRect(x - 22, ly - 76, 44, 66);
+        ctx.beginPath();
+        ctx.moveTo(x - 7, ly - 76);
+        ctx.lineTo(x - 7, ly - 10);
+        ctx.moveTo(x + 7, ly - 76);
+        ctx.lineTo(x + 7, ly - 10);
+        ctx.stroke();
+        // Ornate roof cupola
+        ctx.fillStyle = rgba([124, 92, 50], 1);
+        ctx.beginPath();
+        ctx.moveTo(x - 32, ly - 76);
+        ctx.quadraticCurveTo(x, ly - 114, x + 32, ly - 76);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(x - 2.5, ly - 114, 5, 14);
+
+        // Flame inside responds to wind yet never dies out
+        const tilt = Math.min(0.45, wind * 0.22);
+        drawFlame(x, ly - 24, 0.72, t, tilt, 1.05);
+      }
+
+      // Draw floating lotus brass diya with Diegetic AVS Mark #3 on its engraved rim
+      function drawLotusDiya(x, y, t, scale = 1.0, wind = 0.35) {
+        ctx.save();
+        ctx.translate(x, y + Math.sin(t * 2.1) * 2.8);
+        ctx.scale(scale, scale);
+
+        // Wide lotus petal ring
+        for (let i = -3; i <= 3; i++) {
+          const ang = i * 0.36;
+          ctx.save();
+          ctx.rotate(ang * 0.55);
+          ctx.fillStyle = i % 2 === 0 ? rgba([248, 224, 214], 0.92) : rgba([232, 184, 178], 0.88);
+          ctx.beginPath();
+          ctx.moveTo(i * 7, 4);
+          ctx.quadraticCurveTo(i * 15, -18, i * 19 + Math.sin(ang) * 4, -8);
+          ctx.quadraticCurveTo(i * 11, 14, i * 4, 10);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Brushed antique brass diya bowl
+        const bg = ctx.createLinearGradient(-34, -4, 34, 16);
+        bg.addColorStop(0.0, rgba([132, 92, 42], 1));
+        bg.addColorStop(0.48, rgba([244, 202, 128], 1));
+        bg.addColorStop(1.0, rgba([126, 86, 40], 1));
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(-30, -2);
+        ctx.bezierCurveTo(-28, 18, 28, 18, 30, -2);
+        ctx.quadraticCurveTo(0, 6, -30, -2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Diegetic AVS Mark #3: Engraved micro-crest on brass diya lip
+        ctx.font = `600 9px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = rgba([62, 38, 14], 0.88);
+        ctx.fillText('AVS', 0, 8);
+
+        // Luminous warm steady flame
+        drawFlame(0, -4, 0.88, t, Math.min(0.28, wind * 0.14), 1.15);
+        ctx.restore();
+      }
+
+      // Draw open fluttering poetry diary on a carved wooden bench/lectern (Act III storytelling)
+      function drawOpenDiary(x, y, t, appear) {
+        if (appear <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = clamp(appear, 0, 1);
+        ctx.translate(x, y);
+
+        // Carved dark wooden stand
+        ctx.fillStyle = rgba([48, 34, 26], 0.96);
+        ctx.fillRect(-10, 18, 20, 108);
+        ctx.fillRect(-46, 118, 92, 14);
+        ctx.beginPath();
+        ctx.moveTo(-98, 20);
+        ctx.lineTo(98, 20);
+        ctx.lineTo(82, 4);
+        ctx.lineTo(-82, 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Leather cover
+        ctx.fillStyle = rgba([66, 36, 32], 1);
+        ctx.beginPath();
+        ctx.roundRect(-84, -8, 168, 24, 4);
+        ctx.fill();
+
+        // Cream open pages with gentle turning arc
+        const flutter = Math.sin(t * 3.4) * smooth((t - 7.7) / 0.8) * (1 - smooth((t - 10.1) / 0.8));
+        ctx.fillStyle = rgba([242, 232, 212], 0.96);
+        ctx.beginPath();
+        ctx.moveTo(0, 6);
+        ctx.quadraticCurveTo(-40, -10, -76, 2);
+        ctx.lineTo(-76, -16);
+        ctx.quadraticCurveTo(-38, -28, 0, -10);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, 6);
+        ctx.quadraticCurveTo(40, -10, 76, 2);
+        ctx.lineTo(76, -16);
+        ctx.quadraticCurveTo(38, -28, 0, -10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Turning translucent parchment leaf
+        const lift = 18 + Math.abs(flutter) * 28;
+        ctx.fillStyle = rgba([252, 244, 224], 0.88);
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.quadraticCurveTo(22 - flutter * 24, -10 - lift, 48 - flutter * 46, -14 - lift * 0.65);
+        ctx.quadraticCurveTo(20 - flutter * 18, 2 - lift * 0.4, 0, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Delicate ink line hints + resting quill
+        ctx.strokeStyle = rgba([108, 86, 68], 0.42);
+        ctx.lineWidth = 1.2;
+        for (let l = 0; l < 4; l++) {
+          ctx.beginPath();
+          ctx.moveTo(-64, -12 + l * 4.5);
+          ctx.lineTo(-14, -8 + l * 4.5);
+          ctx.moveTo(14, -8 + l * 4.5);
+          ctx.lineTo(62, -12 + l * 4.5);
+          ctx.stroke();
+        }
+
+        // Golden memory wisps rising from diary pages toward the crescent moon
+        if (t > 7.6 && t < 11.4) {
+          const wStrength = fadeEnv(t, 7.6, 11.4, 0.55, 0.65);
+          for (let i = 0; i < 12; i++) {
+            const p = ((t * 0.45 + i / 12) % 1);
+            const wx = Math.sin(p * Math.PI * 2 + i) * (24 + p * 85) + p * 120;
+            const wy = -26 - p * 380;
+            const wr = (1 - p) * 4.5 + 1.2;
+            const g = ctx.createRadialGradient(wx, wy, 0.5, wx, wy, wr * 4.5);
+            g.addColorStop(0.0, rgba([255, 224, 150], (1 - p) * 0.72 * wStrength));
+            g.addColorStop(1.0, rgba([255, 190, 96], 0));
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(wx, wy, wr * 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Draw grand foreground carved sandstone framing arch + Diegetic AVS Mark #2 on frosted keystone crest
+      function drawForegroundArch(t, warmth) {
+        const stoneDark = mixRgb([12, 18, 32], [22, 17, 26], warmth * 0.72);
+        const stoneMid = mixRgb([26, 38, 60], [44, 34, 44], warmth * 0.65);
+        const trimCol = mixRgb([112, 138, 176], [218, 176, 122], 0.25 + warmth * 0.55);
+
+        ctx.save();
+        // Outer framing silhouette (fills corners while keeping full center wide open)
+        ctx.beginPath();
+        ctx.rect(-60, -60, W + 120, H + 120);
+        // Inner monumental pointed arch cutout
+        ctx.moveTo(540, 108);
+        ctx.bezierCurveTo(790, 178, 1004, 405, 1004, 710);
+        ctx.lineTo(1004, 1980);
+        ctx.lineTo(76, 1980);
+        ctx.lineTo(76, 710);
+        ctx.bezierCurveTo(76, 405, 290, 178, 540, 108);
+        ctx.closePath();
+        ctx.fillStyle = rgba(stoneDark, 0.96);
+        ctx.fill('evenodd');
+
+        // Subtle inner chamfer bevel
+        ctx.strokeStyle = rgba(stoneMid, 0.85);
+        ctx.lineWidth = 18;
+        ctx.beginPath();
+        ctx.moveTo(76, 1980);
+        ctx.lineTo(76, 710);
+        ctx.bezierCurveTo(76, 405, 290, 178, 540, 108);
+        ctx.bezierCurveTo(790, 178, 1004, 405, 1004, 710);
+        ctx.lineTo(1004, 1980);
+        ctx.stroke();
+
+        // Moonlight gold rim along arch inner curve
+        ctx.strokeStyle = rgba(trimCol, 0.28 + 0.06 * Math.sin(t * 0.8));
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(85, 1960);
+        ctx.lineTo(85, 710);
+        ctx.bezierCurveTo(85, 412, 296, 188, 540, 118);
+        ctx.bezierCurveTo(784, 188, 995, 412, 995, 710);
+        ctx.lineTo(995, 1960);
+        ctx.stroke();
+
+        // Diegetic AVS Mark #2: Etched diamond medallion keystone crest at crown of arch
+        const kx = 540;
+        const ky = 112;
+        ctx.save();
+        ctx.translate(kx, ky);
+        // Frosted oval stone keystone plaque
+        ctx.fillStyle = rgba(mixRgb([34, 48, 72], [62, 48, 54], warmth * 0.65), 0.95);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = rgba(trimCol, 0.42);
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.font = `500 13px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = rgba(mixRgb([188, 210, 242], [255, 224, 168], 0.35 + warmth * 0.45), 0.56);
+        ctx.fillText('AVS', 0, 1);
+        ctx.restore();
+
+        // Soft hanging vine sprigs along top left/right arch curves
+        const wind = getWind(t);
+        const drawVine = (sx, sy, len, dir) => {
+          const sw = Math.sin(t * 1.4 + sx * 0.02) * (6 + wind * 8);
+          ctx.strokeStyle = rgba([20, 38, 36], 0.82);
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.bezierCurveTo(sx + dir * 8 + sw * 0.4, sy + len * 0.4, sx - dir * 6 + sw * 0.7, sy + len * 0.7, sx + sw, sy + len);
+          ctx.stroke();
+          for (let k = 1; k <= 4; k++) {
+            const u = k / 4.4;
+            const lx = sx + sw * u * u + (k % 2 === 0 ? -9 : 9);
+            const ly = sy + len * u;
+            ctx.fillStyle = k === 4 ? rgba([246, 238, 224], 0.45) : rgba([32, 62, 54], 0.78);
+            ctx.beginPath();
+            ctx.ellipse(lx, ly, 7, 3.6, k % 2 === 0 ? -0.5 : 0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        };
+        drawVine(182, 315, 130, 1);
+        drawVine(228, 260, 96, -1);
+        drawVine(896, 318, 122, -1);
+        drawVine(846, 258, 92, 1);
+        ctx.restore();
+      }
+
+      // Continuous particles: drifting jasmine petals, warm fireflies, sunlit dust motes
+      function drawAtmosphere(t, warmth, wind) {
+        // Gentle golden dust motes
+        for (const d of DUST_MOTES) {
+          const px = ((d.x + t * d.vx * (1 + wind * 0.3)) % W + W) % W;
+          const py = ((d.y + t * d.vy) % H + H) % H;
+          const a = (0.14 + 0.14 * Math.sin(t * 2.1 + d.ph)) * (0.65 + warmth * 0.55);
+          ctx.fillStyle = rgba(mixRgb([206, 222, 255], [255, 224, 152], warmth), a);
+          ctx.beginPath();
+          ctx.arc(px, py, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Glowing warm fireflies (surge gracefully on final vow!)
+        const fireSurge = 1.0 + 0.85 * smooth((t - 13.4) / 1.4);
+        for (const f of FIREFLIES) {
+          const fx = f.x + Math.sin(t * f.spd + f.ph) * f.ax;
+          const fy = f.y + Math.cos(t * f.spd * 0.82 + f.ph) * f.ay - smooth((t - 13.4) / 2.5) * 45;
+          const blink = Math.max(0, Math.sin(t * 2.6 + f.ph * 2.3));
+          const a = (0.16 + 0.55 * blink * blink) * (f.warm ? 1.0 : 0.72) * Math.min(1.0, fireSurge * 0.7);
+          const col = f.warm ? [255, 214, 128] : [188, 226, 255];
+          const g = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, f.r * 5.2);
+          g.addColorStop(0.0, rgba(col, a));
+          g.addColorStop(0.4, rgba(col, a * 0.35));
+          g.addColorStop(1.0, rgba(col, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(fx, fy, f.r * 5.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Drifting jasmine / night-flower petals (slow to weightless hush @ 10.6-11.5s)
+        const slowFactor = 1 - 0.62 * Math.exp(-Math.pow((t - 11.05) / 0.55, 2));
+        for (const p of JASMINE_PETALS) {
+          const px = ((p.x + t * p.vx * (0.75 + wind * 0.55) * slowFactor + Math.sin(t * 1.4 + p.swayPh) * p.swayAmp) % (W + 220) + (W + 220)) % (W + 220) - 110;
+          const py = ((p.y + t * p.vy * slowFactor) % (H + 140) + (H + 140)) % (H + 140) - 70;
+          const rot = p.rot + t * p.rotSpd * slowFactor;
+          const al = clamp(0.28 + p.depth * 0.48, 0, 0.85);
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.fillStyle = p.goldTint
+            ? rgba(mixRgb([246, 232, 206], [255, 218, 152], warmth), al)
+            : rgba([246, 240, 232], al);
+          ctx.beginPath();
+          ctx.moveTo(-p.sz, 0);
+          ctx.bezierCurveTo(-p.sz * 0.4, -p.sz * 0.72, p.sz * 0.55, -p.sz * 0.55, p.sz, 0);
+          ctx.bezierCurveTo(p.sz * 0.55, p.sz * 0.55, -p.sz * 0.4, p.sz * 0.72, -p.sz, 0);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Draw mixed-color luxury serif line centered at x with subtle warm glow
+      function drawStyledLine(segments, cx, cy, fontSpec, alpha, extraGlow = false) {
+        ctx.save();
+        ctx.font = fontSpec;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        let totalW = 0;
+        const widths = segments.map((seg) => {
+          const w = ctx.measureText(seg.text).width;
+          totalW += w;
+          return w;
+        });
+
+        let curX = cx - totalW * 0.5;
+        for (let i = 0; i < segments.length; i++) {
+          const seg = segments[i];
+          // Crisp dark soft drop shadow for legibility over shimmer water
+          ctx.fillStyle = rgba([4, 7, 14], 0.78 * alpha);
+          ctx.fillText(seg.text, curX, cy + 3.5);
+          if (seg.glow || extraGlow) {
+            ctx.fillStyle = rgba([255, 198, 108], 0.24 * alpha);
+            ctx.fillText(seg.text, curX, cy);
+            ctx.fillText(seg.text, curX + 0.8, cy + 0.8);
+          }
+          ctx.fillStyle = rgba(seg.col, alpha);
+          ctx.fillText(seg.text, curX, cy);
+          curX += widths[i];
+        }
+        ctx.restore();
+      }
+
+      // Lyric captions strictly inside Instagram Reels safe zone (x: 120..920, y: 1260..1460)
+      // All fadeEnv(...) windows are strictly sequential with ZERO overlaps!
+      // Silence / breath / audience-reaction gaps left 100% text-free.
+      function drawLyrics(t) {
+        const IVORY = [248, 242, 232];
+        const PEARL = [255, 250, 242];
+        const GOLD = [255, 217, 138];
+        const cx = 532; // Slightly left of center to keep extra breathing room from right-edge icons
+
+        // Window 1: 0.02 - 3.14s (Pause 3.14 - 4.00s text-free)
+        const e1 = fadeEnv(t, 0.02, 3.14, 0.16, 0.20);
+        if (e1 > 0.002) {
+          drawScrim(e1, 1358);
+          const l1Lift = lerp(14, 0, easeOutCubic((t - 0.02) / 0.34));
+          drawStyledLine(
+            [
+              { text: 'Mohabbat ', col: IVORY },
+              { text: 'sachhi', col: GOLD, glow: true },
+              { text: ' hai meri,', col: IVORY },
+            ],
+            cx, 1318 + l1Lift, `56px ${SERIF}`, e1
+          );
+          const sub = smooth((t - 1.54) / 0.24);
+          if (sub > 0.01) {
+            const l2Lift = lerp(12, 0, easeOutCubic((t - 1.54) / 0.30));
+            drawStyledLine(
+              [{ text: 'kabhi aazma kar dekh lena.', col: PEARL }],
+              cx, 1396 + l2Lift, `italic 52px ${SERIF}`, e1 * sub
+            );
+          }
+          return;
+        }
+
+        // Window 2: 4.00 - 6.98s (Pause 6.98 - 7.70s text-free)
+        const e2 = fadeEnv(t, 4.00, 6.98, 0.18, 0.20);
+        if (e2 > 0.002) {
+          drawScrim(e2, 1358);
+          const l1Lift = lerp(14, 0, easeOutCubic((t - 4.00) / 0.34));
+          drawStyledLine(
+            [
+              { text: 'Kirdaar ', col: GOLD, glow: true },
+              { text: 'saaf hai mera,', col: IVORY },
+            ],
+            cx, 1318 + l1Lift, `56px ${SERIF}`, e2
+          );
+          const sub = smooth((t - 5.24) / 0.24);
+          if (sub > 0.01) {
+            const l2Lift = lerp(12, 0, easeOutCubic((t - 5.24) / 0.30));
+            drawStyledLine(
+              [{ text: 'logon se poochh kar dekh lena.', col: PEARL }],
+              cx, 1396 + l2Lift, `italic 50px ${SERIF}`, e2 * sub
+            );
+          }
+          return;
+        }
+
+        // Window 3: 7.70 - 10.72s (Pause 10.72 - 11.50s text-free)
+        const e3 = fadeEnv(t, 7.70, 10.72, 0.18, 0.20);
+        if (e3 > 0.002) {
+          drawScrim(e3, 1364);
+          const l1Lift = lerp(14, 0, easeOutCubic((t - 7.70) / 0.34));
+          drawStyledLine(
+            [{ text: 'Aur tumne suna hoga', col: IVORY }],
+            cx, 1304 + l1Lift, `52px ${SERIF}`, e3
+          );
+          const sub = smooth((t - 8.70) / 0.26);
+          if (sub > 0.01) {
+            const l2Lift = lerp(12, 0, easeOutCubic((t - 8.70) / 0.30));
+            drawStyledLine(
+              [
+                { text: 'sachhi mohabbat', col: GOLD, glow: true },
+                { text: ' ke baare mein,', col: PEARL },
+              ],
+              cx, 1378 + l2Lift, `italic 50px ${SERIF}`, e3 * sub
+            );
+          }
+          const lek = smooth((t - 10.22) / 0.20);
+          if (lek > 0.01) {
+            drawStyledLine(
+              [{ text: 'lekin...', col: GOLD, glow: true }],
+              cx, 1446, `italic 48px ${SERIF}`, e3 * lek
+            );
+          }
+          return;
+        }
+
+        // Window 4: 11.50 - 13.02s (Pause 13.02 - 13.60s text-free)
+        const e4 = fadeEnv(t, 11.50, 13.02, 0.16, 0.18);
+        if (e4 > 0.002) {
+          drawScrim(e4, 1362);
+          const lift = lerp(14, 0, easeOutCubic((t - 11.50) / 0.30));
+          drawStyledLine(
+            [
+              { text: 'Main tumhein ', col: IVORY },
+              { text: 'karke bataunga,', col: GOLD, glow: true },
+            ],
+            cx, 1362 + lift, `54px ${SERIF}`, e4, true
+          );
+          return;
+        }
+
+        // Window 5: 13.60 - 15.10s (Outro 15.10 - 15.882s text-free)
+        const e5 = fadeEnv(t, 13.60, 15.10, 0.16, 0.22);
+        if (e5 > 0.002) {
+          drawScrim(e5, 1362);
+          const lift = lerp(16, 0, easeOutCubic((t - 13.60) / 0.32));
+          drawStyledLine(
+            [
+              { text: 'Tum bas ', col: PEARL },
+              { text: 'mera', col: GOLD, glow: true },
+              { text: ' hokar dekh lena.', col: PEARL },
+            ],
+            cx, 1362 + lift, `58px ${SERIF}`, e5, true
+          );
+        }
+      }
+
+      // Soft feathered atmospheric scrim behind lyrics (never a harsh rectangle!)
+      function drawScrim(alpha, centerY) {
+        ctx.save();
+        ctx.translate(540, centerY);
+        ctx.scale(1.0, 0.30);
+        const sg = ctx.createRadialGradient(0, 0, 60, 0, 0, 560);
+        sg.addColorStop(0.0, rgba([6, 10, 22], 0.56 * alpha));
+        sg.addColorStop(0.62, rgba([6, 10, 22], 0.24 * alpha));
+        sg.addColorStop(1.0, rgba([6, 10, 22], 0));
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 560, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Master pure deterministic frame render
+      function renderFrame(rawTime) {
+        const t = clamp(Number(rawTime) || 0, 0, DURATION);
+        const warmth = getWarmth(t);
+        const wind = getWind(t);
+        const cam = getCamera(t);
+
+        ctx.save();
+        ctx.clearRect(0, 0, W, H);
+
+        // Apply subtle breathing camera transform anchored near focal courtyard center
+        ctx.translate(W * 0.5 + cam.panX, H * 0.48 + cam.panY);
+        ctx.scale(cam.zoom, cam.zoom);
+        ctx.translate(-W * 0.5, -H * 0.48);
+
+        // Layer 1: Sky, stars, sculpted destination-out crescent moon, drifting clouds, hills
+        drawSkyAndMoon(t, warmth);
+
+        // Layer 2: Haveli veranda colonnade & acknowledging warm witnesses
+        drawVeranda(t, warmth);
+
+        // Compute floating lotus diya motion across the courtyard pool
+        const diyaAppear = smooth((t - 11.45) / 0.45);
+        const diyaGlide = easeInOutSine((t - 11.65) / 1.95);
+        const diyaX = lerp(420, 635, diyaGlide);
+        const diyaY = lerp(1152, 1178, diyaGlide);
+
+        // Layer 3: Stone courtyard floor & mirror reflection pool
+        drawCourtyardAndPool(t, warmth, diyaX, diyaY, diyaAppear);
+
+        // Layer 4: Foreground open poetry diary (cleanly anchored on terrace stone behind pool, vanishes cleanly before Act IV)
+        const diaryVis = smooth((t - 7.35) / 0.65) * (1 - smooth((t - 11.15) / 0.45));
+        drawOpenDiary(268, 952, t, diaryVis);
+
+        // Layer 5: Floating lotus diya on mirror water (Act IV living promise!)
+        if (diyaAppear > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = diyaAppear;
+          drawLotusDiya(diyaX, diyaY, t, 1.05, wind);
+          ctx.restore();
+        }
+
+        // Layer 6: Our two minimalist rounded-coat characters standing cleanly ON the stone terrace walkway (y=1078)
+        // Male character: stands calmly by left side of pool, steps closer & extends hand in Act IV
+        const heWalk = easeInOutSine((t - 11.4) / 1.8);
+        const heX = lerp(352, 462, heWalk);
+        const heReach = easeOutCubic((t - 11.65) / 0.95) * (1 - 0.12 * smooth((t - 14.3) / 0.9));
+        const heLanternGlow = clamp(0.45 + 0.55 * diyaAppear, 0, 1);
+
+        drawCharacter({
+          x: heX,
+          y: 1078,
+          scale: 1.08,
+          facing: 1,
+          t,
+          coatCol: [28, 36, 56],
+          rimCol: [186, 212, 248],
+          scarfCol: [112, 84, 72],
+          isFemale: false,
+          armReach: heReach,
+          holdLamp: t < 11.65,
+          blinkSeed: 0.4,
+          wind,
+          lanternGlow: heLanternGlow,
+          alpha: 1.0,
+        });
+
+        // Subtle warm hand-held brass diya resting cleanly on his cupped hand in Acts I-III
+        const handLanternVis = 1 - smooth((t - 11.55) / 0.30);
+        if (handLanternVis > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = handLanternVis;
+          drawLotusDiya(heX + 60, 956, t, 0.70, wind);
+          ctx.restore();
+        }
+
+        // Female character: quietly enters from far right veranda arch during pause 6.98-7.70s!
+        const sheEnter = smooth((t - 6.85) / 0.65);
+        const sheWalk = easeInOutSine((t - 6.95) / 3.9);
+        const sheStepIn = easeInOutSine((t - 13.40) / 1.15);
+        const sheX = lerp(890, 690, sheWalk) - lerp(0, 62, sheStepIn);
+        const sheReach = easeOutCubic((t - 13.60) / 0.72);
+        if (sheEnter > 0.01) {
+          drawCharacter({
+            x: sheX,
+            y: 1078,
+            scale: 1.04,
+            facing: -1,
+            t,
+            coatCol: [56, 40, 54],
+            rimCol: [212, 224, 250],
+            scarfCol: [228, 206, 198],
+            isFemale: true,
+            armReach: sheReach,
+            blinkSeed: 1.9,
+            wind,
+            lanternGlow: clamp(0.18 + 0.82 * smooth((t - 12.6) / 1.4), 0, 1),
+            alpha: sheEnter,
+          });
+        }
+
+        // Warm bloom right where their fingertips meet @ 14.0s+
+        const touchGlow = smooth((t - 13.95) / 0.75);
+        if (touchGlow > 0.01) {
+          const hx = lerp(heX + 94, sheX - 90, 0.5);
+          const hy = 928;
+          const tg = ctx.createRadialGradient(hx, hy, 4, hx, hy, 220 * (0.6 + touchGlow * 0.6));
+          tg.addColorStop(0.0, rgba([255, 244, 206], 0.58 * touchGlow));
+          tg.addColorStop(0.35, rgba([255, 198, 114], 0.26 * touchGlow));
+          tg.addColorStop(1.0, rgba([255, 146, 62], 0));
+          ctx.fillStyle = tg;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 220 * (0.6 + touchGlow * 0.6), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Layer 7: Foreground carved corner stone lantern with Diegetic AVS Mark #1 (anchored cleanly on left terrace coping!)
+        drawCornerLantern(146, 1072, t, wind);
+
+        // Layer 8: Grand framing Mughal courtyard arch with Diegetic AVS Mark #2 keystone crest
+        drawForegroundArch(t, warmth);
+
+        // Layer 9: Atmospheric drifting jasmine petals, fireflies, dust motes
+        drawAtmosphere(t, warmth, wind);
+
+        ctx.restore(); // End camera transform
+
+        // Layer 10: Subtle cinema vignette + smooth end tail breath fade
+        const vig = ctx.createRadialGradient(W * 0.5, H * 0.46, 360, W * 0.5, H * 0.5, 1180);
+        vig.addColorStop(0.0, 'rgba(6,10,20,0)');
+        vig.addColorStop(0.75, rgba([6, 10, 20], 0.28));
+        vig.addColorStop(1.0, rgba([4, 6, 14], 0.68));
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+
+        // Gentle film grain overlay (offset deterministically by quantized frame step)
+        const gOffX = (Math.floor(t * 30) * 37) % 256;
+        const gOffY = (Math.floor(t * 30) * 53) % 256;
+        const pat = ctx.createPattern(grainCanvas, 'repeat');
+        if (pat) {
+          ctx.save();
+          ctx.translate(-gOffX, -gOffY);
+          ctx.fillStyle = pat;
+          ctx.fillRect(gOffX, gOffY, W, H);
+          ctx.restore();
+        }
+
+        // Soft graceful warm-black outro fade (15.32 - 15.882s)
+        const tailFade = smooth((t - 15.32) / 0.56) * 0.62;
+        if (tailFade > 0.002) {
+          ctx.fillStyle = rgba([8, 6, 12], tailFade);
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        // Layer 11: Crisp poetic captions (unscaled, always razor-sharp inside Reels safe zone)
+        drawLyrics(t);
+      }
+
+      // Deterministic frame-stepping hooks required by pipeline & Playwright
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+
+      // Render opening frame synchronously on load
+      renderFrame(0.0);
+    })();
+  </script>
+</body>
+</html>
