@@ -1,0 +1,333 @@
+name: AVS Morning Reel Pipeline (8:15 AM IST)
+
+on:
+  workflow_dispatch:
+    inputs:
+      fps:
+        description: "Output FPS (24 or 30)"
+        required: false
+        default: "30"
+        type: string
+      reprocess:
+        description: "Reprocess already-rendered audio files (true/false)"
+        required: false
+        default: "false"
+        type: string
+      force:
+        description: "Bypass same-morning skip guard (true/false)"
+        required: false
+        default: "false"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  render-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Morning slot duplicate guard (auto-skip if already posted this morning)
+        id: guard
+        run: |
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "force=true — morning guard bypassed."
+            exit 0
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+
+          IST = timezone(timedelta(hours=5, minutes=30))
+          now_utc = datetime.now(timezone.utc)
+          now_ist = now_utc.astimezone(IST)
+          today_ist = now_ist.date()
+
+          p = Path("audio_bank/processed_audio.json")
+          skip = False
+          reason = "No morning reel processed yet today — proceeding."
+          if p.exists():
+              try:
+                  entries = (json.loads(p.read_text(encoding="utf-8")).get("processed") or {}).values()
+                  for e in entries:
+                      raw = str(e.get("processed_at_utc", "")).strip()
+                      if not raw:
+                          continue
+                      dt_utc = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                      dt_ist = dt_utc.astimezone(IST)
+                      age_h = (now_utc - dt_utc).total_seconds() / 3600.0
+                      title = str(e.get("title", "reel"))
+                      # Skip if a reel was already processed this IST morning (00:00-13:59) OR within the last 5h
+                      if dt_ist.date() == today_ist and dt_ist.hour < 14:
+                          skip = True
+                          reason = (
+                              f"SKIP: '{title}' already processed today at "
+                              f"{dt_ist.strftime('%H:%M IST')} (manual/earlier morning run)."
+                          )
+                          break
+                      if age_h < 5.0:
+                          skip = True
+                          reason = f"SKIP: '{title}' processed only {age_h:.2f}h ago (<5h cooldown)."
+                          break
+              except Exception as exc:
+                  reason = f"Guard read warning ({exc}) — proceeding."
+
+          print(reason)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"skip={'true' if skip else 'false'}\n")
+          PY
+
+      - name: Set up Python
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install system FFmpeg
+        if: steps.guard.outputs.skip != 'true'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies & Playwright Chromium
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          pip install -r requirements.txt playwright numpy
+          python -m playwright install chromium --with-deps
+
+      - name: Run AVS Batch Pipeline
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ENABLE_EMAIL: ${{ secrets.ENABLE_EMAIL || 'true' }}
+          EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
+          EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
+          EMAIL_RECEIVER: ${{ secrets.EMAIL_RECEIVER }}
+        run: |
+          ARGS="--fps ${{ github.event.inputs.fps || '30' }}"
+          if [ "${{ github.event.inputs.reprocess }}" = "true" ]; then
+            ARGS="$ARGS --reprocess"
+          fi
+          python main.py $ARGS
+
+      - name: Find latest rendered MP4
+        id: find_video
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          VIDEO_PATH=$(ls -t output/*.mp4 2>/dev/null | head -n 1 || true)
+          if [ -z "$VIDEO_PATH" ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No MP4 found in output/ — skipping Release & Make.com webhook."
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "video_path=$VIDEO_PATH" >> "$GITHUB_OUTPUT"
+            echo "tag=reel-am-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "Latest MP4: $VIDEO_PATH"
+          fi
+
+      - name: Publish MP4, Cover & Carousel to GitHub Release
+        if: steps.find_video.outputs.found == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.find_video.outputs.tag }}
+          name: "AVS Morning Reel #${{ github.run_number }}"
+          body: "Automated 9:16 AVS Morning Reel + Cover + 4:5 JPEG Carousel generated by GitHub Actions."
+          files: |
+            ${{ steps.find_video.outputs.video_path }}
+            output/*_cover.jpg
+            output/carousel/*.jpg
+          make_latest: "true"
+
+      - name: Resolve direct public download URL & POST to Make.com Webhook
+        if: steps.find_video.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          RELEASE_TAG: ${{ steps.find_video.outputs.tag }}
+          REPO: ${{ github.repository }}
+          FALLBACK_FILE: ${{ steps.find_video.outputs.video_path }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          webhook_url = os.environ.get("MAKE_WEBHOOK_URL", "").strip()
+          if not webhook_url:
+              print("MAKE_WEBHOOK_URL secret is not set — skipping webhook POST.")
+              raise SystemExit(0)
+
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPO"]
+          fallback_file = Path(os.environ["FALLBACK_FILE"]).name
+
+          video_url = ""
+          cover_url = ""
+          carousel_urls = []
+          try:
+              proc = subprocess.run(
+                  ["gh", "release", "view", tag, "--repo", repo, "--json", "assets"],
+                  capture_output=True,
+                  text=True,
+                  check=True,
+              )
+              assets = json.loads(proc.stdout).get("assets", [])
+              for asset in assets:
+                  url = asset.get("url") or asset.get("browser_download_url") or ""
+                  name = str(asset.get("name") or url).lower()
+                  if name.endswith(".mp4") and not video_url:
+                      video_url = url
+                  elif name.endswith("_cover.jpg") and not cover_url:
+                      cover_url = url
+                  elif name.endswith(".jpg") and not name.endswith("_cover.jpg"):
+                      carousel_urls.append(url)
+              carousel_urls.sort()
+          except Exception as exc:
+              print(f"Warning: could not query release assets via gh CLI ({exc}).")
+
+          if not video_url:
+              encoded = urllib.parse.quote(fallback_file, safe="._-")
+              video_url = f"https://github.com/{repo}/releases/download/{tag}/{encoded}"
+
+          caption_text = ""
+          cover_offset_ms = None
+          pinned_comment = ""
+          yt_title = ""
+          yt_description = ""
+          share_trigger = ""
+          hook_variants = []
+          json_path = Path("output/daily_preview.json")
+          md_path = Path("output/daily_preview.md")
+
+          if json_path.exists():
+              try:
+                  data = json.loads(json_path.read_text(encoding="utf-8"))
+                  raw_offset = data.get("cover_offset_ms")
+                  if raw_offset is not None:
+                      cover_offset_ms = int(round(float(raw_offset)))
+                  scripts = data.get("scripts") or []
+                  if scripts:
+                      s = scripts[0]
+                      raw_cap = str(s.get("caption", "")).strip()
+                      clean_lines = [" ".join(ln.split()) for ln in re.sub(r"(?<!\w)#\w+", "", raw_cap).splitlines()]
+                      cap = "\n".join(ln for ln in clean_lines if ln).strip()
+                      banned = {
+                          "#reelitfeelit", "#explorepage", "#explore", "#viral",
+                          "#viralshayari", "#fyp", "#trending", "#reelsindia", "#reels",
+                      }
+                      seen_tags = set()
+                      clean_tags = []
+                      for raw_t in (s.get("hashtags") or []):
+                          tok = str(raw_t).strip()
+                          if not tok:
+                              continue
+                          if not tok.startswith("#"):
+                              tok = f"#{tok}"
+                          m = re.match(r"^#[A-Za-z0-9_]+", tok)
+                          if not m:
+                              continue
+                          tok = m.group(0)
+                          low = tok.lower()
+                          if low in banned or low in seen_tags:
+                              continue
+                          seen_tags.add(low)
+                          clean_tags.append(tok)
+                          if len(clean_tags) >= 5:
+                              break
+                      tags = " ".join(clean_tags)
+                      caption_text = f"{cap}\n\n{tags}".strip() if tags else cap
+                      pinned_comment = str(s.get("pinned_comment", "")).strip()
+                      yt_title = str(s.get("yt_title", s.get("title", ""))).strip()
+                      yt_description = str(s.get("yt_description", "")).strip()
+                      share_trigger = str(s.get("share_trigger", "")).strip()
+                      hook_variants = list(s.get("hook_variants") or [])
+              except Exception as exc:
+                  print(f"Warning: failed parsing daily_preview.json ({exc}).")
+
+          if not caption_text and md_path.exists():
+              md = md_path.read_text(encoding="utf-8")
+              cap_m = re.search(r"## Caption\s+([\s\S]*?)(?=\n## |\Z)", md)
+              tag_m = re.search(r"## Hashtags\s+([\s\S]*?)(?=\n## |\Z)", md)
+              cap = cap_m.group(1).strip() if cap_m else ""
+              tags = tag_m.group(1).strip() if tag_m else ""
+              caption_text = f"{cap}\n\n{tags}".strip() if tags else cap
+
+          payload = {
+              "video_url": video_url,
+              "caption": caption_text,
+              "cover_offset_ms": cover_offset_ms,
+              "cover_url": cover_url,
+              "pinned_comment": pinned_comment,
+              "yt_title": yt_title,
+              "yt_description": yt_description,
+              "share_trigger": share_trigger,
+              "hook_variants": hook_variants,
+              "carousel_urls": carousel_urls,
+          }
+          body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+          print(f"Posting payload to Make.com webhook (video_url={video_url}, caption_len={len(caption_text)}, cover_offset_ms={cover_offset_ms})...")
+          req = urllib.request.Request(
+              webhook_url,
+              data=body,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  resp_body = resp.read().decode("utf-8", errors="replace")[:500]
+                  print(f"Make.com HTTP Status: {resp.status}")
+                  print(f"Make.com Response: {resp_body}")
+          except urllib.error.HTTPError as err:
+              err_body = err.read().decode("utf-8", errors="replace")[:500]
+              print(f"Make.com HTTP Error: {err.code} — {err_body}")
+              raise SystemExit(1)
+          PY
+
+      - name: Commit processed_audio.json so same reel never posts twice
+        if: steps.find_video.outputs.found == 'true'
+        run: |
+          if [ -f audio_bank/processed_audio.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add audio_bank/processed_audio.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: mark morning reel processed (run #${{ github.run_number }}) [skip ci]"
+              git pull --rebase origin main
+              git push origin HEAD:main || (sleep 3 && git pull --rebase origin main && git push origin HEAD:main)
+            else
+              echo "processed_audio.json unchanged."
+            fi
+          fi
+
+      - name: Upload rendered MP4 & preview metadata (backup artifact)
+        uses: actions/upload-artifact@v4
+        if: always() && steps.guard.outputs.skip != 'true'
+        with:
+          name: avs-morning-reel-${{ github.run_id }}
+          path: output/
+          retention-days: 14
+
+      - name: Health Supervisor Check & Alert Email (only on ERROR)
+        if: always() && steps.guard.outputs.skip != 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          ENABLE_EMAIL: ${{ secrets.ENABLE_EMAIL || 'true' }}
+          EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
+          EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
+          EMAIL_RECEIVER: ${{ secrets.EMAIL_RECEIVER }}
+        run: python -m agents.health_agent --cloud --notify
