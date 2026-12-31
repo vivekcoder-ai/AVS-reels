@@ -1,10 +1,6 @@
 name: AVS Reel Batch Pipeline
 
 on:
-  schedule:
-    # 1 reel/day queued at 6:00 PM IST (12:30 UTC) to absorb GitHub's free cron delay (~15-35 min)
-    # so publishing consistently lands inside @avs_alfaaz's proven 6:15-6:47 PM IST viral window.
-    - cron: '30 12 * * *'
   workflow_dispatch:
     inputs:
       fps:
