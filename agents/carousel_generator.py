@@ -276,7 +276,7 @@ def generate_carousel_slides(
     stem: str,
     settings: dict[str, Any] | None = None,
 ) -> list[Path]:
-    """Render 4:5 (1080x1350) quote carousel PNGs for a reel package."""
+    """Render 4:5 (1080x1350) quote carousel JPEGs (required by Instagram Graph API) for a reel package."""
     from playwright.sync_api import sync_playwright
     from agents.video_renderer import _launch_chromium
 
@@ -314,8 +314,8 @@ def generate_carousel_slides(
                     handle=handle,
                 )
                 page.set_content(html_doc, wait_until="load")
-                out_path = carousel_dir / f"{safe_name}_{idx + 1:02d}.png"
-                page.screenshot(path=str(out_path), type="png")
+                out_path = carousel_dir / f"{safe_name}_{idx + 1:02d}.jpg"
+                page.screenshot(path=str(out_path), type="jpeg", quality=92)
                 saved_paths.append(out_path)
                 print(f"[AVS][Carousel] Saved slide {idx + 1}/{len(slides)}: {out_path.name}", flush=True)
         finally:

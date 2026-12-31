@@ -134,7 +134,7 @@ jobs:
           files: |
             ${{ steps.find_video.outputs.video_path }}
             output/*_cover.jpg
-            output/carousel/*.png
+            output/carousel/*.jpg
           make_latest: "true"
 
       - name: Resolve direct public download URL & POST to Make.com Webhook
@@ -184,7 +184,7 @@ jobs:
                       video_url = url
                   elif name.endswith("_cover.jpg") and not cover_url:
                       cover_url = url
-                  elif name.endswith(".png"):
+                  elif name.endswith(".jpg") and not name.endswith("_cover.jpg"):
                       carousel_urls.append(url)
               carousel_urls.sort()
           except Exception as exc:
