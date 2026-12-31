@@ -296,7 +296,8 @@ jobs:
             git add audio_bank/processed_audio.json
             if ! git diff --cached --quiet; then
               git commit -m "chore: mark reel processed (run #${{ github.run_number }}) [skip ci]"
-              git push origin HEAD:main
+              git pull --rebase origin main
+              git push origin HEAD:main || (sleep 3 && git pull --rebase origin main && git push origin HEAD:main)
             else
               echo "processed_audio.json unchanged."
             fi
