@@ -129,7 +129,7 @@ def run_health_check(write_state: bool = True, cloud: bool = False) -> dict[str,
 
     # 4. Workflow YAML Integrity
     wf_issues: list[str] = []
-    for wf in ("avs_reel.yml", "daily_trends.yml"):
+    for wf in ("avs_reel.yml", "avs_reel_morning.yml", "daily_trends.yml"):
         p = BASE_DIR / ".github" / "workflows" / wf
         if not p.exists():
             wf_issues.append(f"{wf} missing")
@@ -140,7 +140,7 @@ def run_health_check(write_state: bool = True, cloud: bool = False) -> dict[str,
     checks.append({
         "name": "GitHub Workflows",
         "status": "ok" if not wf_issues else "error",
-        "detail": "avs_reel.yml & daily_trends.yml clean (0 tabs)" if not wf_issues else "; ".join(wf_issues),
+        "detail": "avs_reel.yml, avs_reel_morning.yml & daily_trends.yml clean (0 tabs)" if not wf_issues else "; ".join(wf_issues),
     })
 
     # 5. Hashtag & Learnings Guard
@@ -200,6 +200,22 @@ def run_health_check(write_state: bool = True, cloud: bool = False) -> dict[str,
         "status": "ok" if email_ready else "warn",
         "detail": "Gmail SMTP ready (alerts on issue, 6h cooldown)" if email_ready else "Set EMAIL_SENDER/APP_PASSWORD/RECEIVER",
     })
+
+    # 9. GitHub Actions Job Status (catches ANY failing step in the current cloud run)
+    job_status = os.getenv("JOB_STATUS", "").strip().lower()
+    run_url = os.getenv("RUN_URL", "").strip()
+    if job_status:
+        is_job_ok = job_status == "success"
+        detail = (
+            "All workflow steps succeeded"
+            if is_job_ok
+            else f"Workflow ended with `{job_status.upper()}` — check logs: {run_url or 'GitHub Actions tab'}"
+        )
+        checks.append({
+            "name": "Workflow Job Status",
+            "status": "ok" if is_job_ok else "error",
+            "detail": detail,
+        })
 
     overall = (
         "error" if any(c["status"] == "error" for c in checks)
