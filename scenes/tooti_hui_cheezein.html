@@ -1,0 +1,1846 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tooti Hui Cheezein — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0d0205; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #0d0205;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // =====================================================================
+      // AVS SCENE — tooti_hui_cheezein.mp3 (Exact Duration: 16.579063s)
+      // Full-bleed 1080x1920 @ 30fps, zero external CDNs, pure deterministic.
+      // Mood: Deep crimson velvet midnight mehfil, antique amber lamp,
+      //       vintage newsprint dark-rose bouquet, kintsugi-cracked glass dome.
+      //
+      // Second-by-Second Timeline (Whisper words + 0.05s/0.25s RMS verified):
+      //   0.000 -  1.340s | Opening crowd cheer ("Kya baat hai!") — text-free
+      //   1.340 -  3.620s | Ye jo poochhte rehte ho / tum haal mera
+      //   3.620 -  4.180s | Breath silence (RMS dip 0.0099) — text-free
+      //   4.180 -  5.960s | Agar bata doonga / apna dil ka dard
+      //   5.960 -  6.080s | Micro breath pause — text-free
+      //   6.080 -  7.550s | To saath rahoge / kya tum mere?
+      //   7.550 -  9.680s | Crowd roar ("KYAAA!") + hush — text-free
+      //   9.680 - 11.520s | Tooti hui cheezon ko / haath nahi lagate
+      //  11.520 - 11.740s | Knife-edge hush (RMS 0.0100) — text-free
+      //  11.740 - 13.540s | Gharwale batate / nahi kya tere?
+      //  13.540 - 16.579s | Explosive finale ("OOOOOH!") — crystal dome shatters
+      //                     into glittering shards & swirling crimson petals
+      //
+      // Diegetic AVS Marks (inside physical objects only — zero corner overlay):
+      //   1. Frosted etched crest on the rainy arched windowpane ("A V S")
+      //   2. Faded serif masthead printed on the folded newsprint bouquet wrap ("AVS · ALFAAZ")
+      //   3. Engraved brass plinth plate under the cracked glass rose cloche ("AVS")
+      // =====================================================================
+
+      const W = 1080;
+      const H = 1920;
+      const DURATION = 16.579063;
+
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+      const SANS = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+
+      // Exact 0.25s RMS energy envelope extracted from tooti_hui_cheezein.mp3
+      const RMS_ENV = [
+        0.0569, 0.0515, 0.0836, 0.1448, 0.0437, 0.0584, 0.0369, 0.0442,
+        0.0362, 0.0537, 0.0355, 0.0395, 0.0588, 0.0432, 0.0295, 0.0252,
+        0.0229, 0.0617, 0.0670, 0.0748, 0.0573, 0.0759, 0.0677, 0.0567,
+        0.0368, 0.0760, 0.0922, 0.1022, 0.0486, 0.0541, 0.1300, 0.1512,
+        0.1378, 0.0816, 0.0895, 0.0675, 0.0761, 0.0555, 0.0294, 0.0813,
+        0.0602, 0.0644, 0.0607, 0.0962, 0.0833, 0.0862, 0.0218, 0.0777,
+        0.0617, 0.0782, 0.0447, 0.0549, 0.0717, 0.0666, 0.1679, 0.2821,
+        0.3047, 0.2790, 0.2568, 0.2992, 0.2561, 0.2167, 0.2464, 0.2113,
+        0.1787, 0.1826, 0.1357
+      ];
+
+      // Deterministic math & easing utilities
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => {
+        const x = clamp(u, 0, 1);
+        return x * x * (3 - 2 * x);
+      };
+      const easeOutCubic = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const easeInOutSine = (u) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u, 0, 1));
+      const easeOutQuint = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 5);
+      const fadeEnv = (t, s, e, fin = 0.14, fout = 0.16) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+
+      const mixRGB = (a, b, u) => {
+        const f = clamp(u, 0, 1);
+        return [
+          Math.round(lerp(a[0], b[0], f)),
+          Math.round(lerp(a[1], b[1], f)),
+          Math.round(lerp(a[2], b[2], f)),
+        ];
+      };
+      const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+      function sampleRMS(t) {
+        const pos = clamp(t / 0.25, 0, RMS_ENV.length - 1);
+        const i = Math.floor(pos);
+        const j = Math.min(RMS_ENV.length - 1, i + 1);
+        return lerp(RMS_ENV[i], RMS_ENV[j], pos - i);
+      }
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let z = Math.imul(a ^ (a >>> 15), 1 | a);
+          z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z;
+          return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const rng = mulberry32(202701018);
+
+      // Offscreen crescent moon canvas (true destination-out cutout)
+      const MOON_SIZE = 240;
+      const moonCanvas = document.createElement('canvas');
+      moonCanvas.width = MOON_SIZE;
+      moonCanvas.height = MOON_SIZE;
+      {
+        const mctx = moonCanvas.getContext('2d');
+        const cx = MOON_SIZE / 2;
+        const cy = MOON_SIZE / 2;
+        const mr = 58;
+        const g = mctx.createRadialGradient(cx - 12, cy - 10, 6, cx, cy, mr);
+        g.addColorStop(0, '#fff7e6');
+        g.addColorStop(0.55, '#f2d9b6');
+        g.addColorStop(1, '#c99474');
+        mctx.fillStyle = g;
+        mctx.beginPath();
+        mctx.arc(cx, cy, mr, 0, Math.PI * 2);
+        mctx.fill();
+        // True destination-out crescent bite so background stars & clouds show through
+        mctx.globalCompositeOperation = 'destination-out';
+        mctx.beginPath();
+        mctx.arc(cx + 26, cy - 16, mr * 0.92, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.globalCompositeOperation = 'source-over';
+      }
+
+      // Deterministic stars seen through the arched parlor window
+      const STARS = Array.from({ length: 78 }, () => ({
+        x: 190 + rng() * 700,
+        y: 165 + rng() * 540,
+        r: 0.7 + rng() * 1.9,
+        alpha: 0.30 + rng() * 0.65,
+        phase: rng() * Math.PI * 2,
+        speed: 1.0 + rng() * 2.1,
+        warm: rng() > 0.72,
+      }));
+
+      // Soft multi-puff radial cloud clusters outside the window
+      const CLOUDS = Array.from({ length: 6 }, (_, i) => ({
+        baseX: 120 + i * 165 + (rng() - 0.5) * 60,
+        y: 350 + rng() * 230,
+        scale: 0.75 + rng() * 0.58,
+        speed: 6.0 + rng() * 7.5,
+        puffs: Array.from({ length: 6 }, () => ({
+          ox: (rng() - 0.5) * 120,
+          oy: (rng() - 0.5) * 32,
+          r: 36 + rng() * 44,
+        })),
+      }));
+
+      // Raindrop streaks clinging & sliding on the exterior arched glass
+      const RAIN_DROPS = Array.from({ length: 58 }, () => ({
+        x: 205 + rng() * 670,
+        y0: 140 + rng() * 640,
+        len: 20 + rng() * 52,
+        speed: 22 + rng() * 46,
+        alpha: 0.16 + rng() * 0.34,
+        w: 1.1 + rng() * 1.5,
+        drift: (rng() - 0.5) * 4,
+      }));
+
+      // Ambient warm golden dust motes floating in the volumetric shafts
+      const DUST = Array.from({ length: 72 }, () => ({
+        x: rng() * W,
+        y: 120 + rng() * 1450,
+        r: 1.0 + rng() * 2.8,
+        phase: rng() * Math.PI * 2,
+        vx: (rng() - 0.5) * 16,
+        vy: -7 - rng() * 18,
+        alpha: 0.22 + rng() * 0.52,
+        gold: rng() > 0.38,
+      }));
+
+      // Warm mehfil bokeh orbs representing soft candlelit gathering around the poet
+      const BOKEH = Array.from({ length: 24 }, (_, i) => ({
+        x: i % 2 === 0 ? 40 + rng() * 280 : 760 + rng() * 280,
+        y: 540 + rng() * 980,
+        r: 22 + rng() * 62,
+        phase: rng() * Math.PI * 2,
+        speed: 0.55 + rng() * 1.1,
+        hue: rng() > 0.45 ? [255, 178, 92] : [206, 52, 74],
+        alpha: 0.08 + rng() * 0.18,
+      }));
+
+      // Falling deep crimson rose petals (ambient & climax drift)
+      const PETALS = Array.from({ length: 26 }, () => ({
+        x: rng() * W,
+        y0: -120 + rng() * 1950,
+        vy: 38 + rng() * 52,
+        swayAmp: 22 + rng() * 44,
+        swayFreq: 0.8 + rng() * 1.1,
+        rot0: rng() * Math.PI * 2,
+        rotSpd: (rng() - 0.5) * 1.8,
+        scale: 0.65 + rng() * 0.85,
+        phase: rng() * Math.PI * 2,
+        dark: rng() > 0.48,
+      }));
+
+      // Explosive finale crystal glass shards (sharp elongated razor splinters @ 13.62s)
+      const SHARDS = Array.from({ length: 48 }, (_, i) => {
+        const ang = -Math.PI * 0.96 + (i / 47) * Math.PI * 0.92 + (rng() - 0.5) * 0.28;
+        const speed = 155 + rng() * 440;
+        const isDagger = rng() > 0.28;
+        const pts = isDagger
+          ? [
+              [-0.18 - rng() * 0.14, -1.0],
+              [0.34 + rng() * 0.22, -0.08 + (rng() - 0.5) * 0.3],
+              [-0.08 + (rng() - 0.5) * 0.18, 0.92],
+            ]
+          : [
+              [-0.38, -0.78],
+              [0.48, -0.35],
+              [0.12, 0.85],
+              [-0.28, 0.22],
+            ];
+        return {
+          ox: (rng() - 0.5) * 150,
+          oy: (rng() - 0.5) * 190,
+          vx: Math.cos(ang) * speed + (rng() - 0.5) * 140,
+          vy: Math.sin(ang) * speed - 75 - rng() * 140,
+          grav: 110 + rng() * 160,
+          rot0: rng() * Math.PI * 2,
+          rotSpd: (rng() - 0.5) * 7.8,
+          size: 10 + rng() * 34,
+          pts,
+          tint: rng() > 0.40 ? [255, 232, 224] : [255, 206, 152],
+          sheen: rng() > 0.5,
+        };
+      });
+
+      // Explosive finale swirling crimson rose petals (natural radial burst @ 13.62s)
+      const BURST_PETALS = Array.from({ length: 58 }, () => {
+        const ang = -Math.PI * 1.12 + rng() * Math.PI * 1.24;
+        const spd = 90 + Math.pow(rng(), 0.72) * 430;
+        return {
+          ox: (rng() - 0.5) * 120,
+          oy: (rng() - 0.5) * 140,
+          vx: Math.cos(ang) * spd + (rng() - 0.5) * 110,
+          vy: Math.sin(ang) * spd - 110 - rng() * 120,
+          sway: 20 + rng() * 56,
+          phase: rng() * Math.PI * 2,
+          rot0: rng() * Math.PI * 2,
+          rotSpd: (rng() - 0.5) * 4.2,
+          scale: 0.42 + Math.pow(rng(), 1.15) * 1.05,
+          dark: rng() > 0.44,
+        };
+      });
+
+      // Subtle parlor wallpaper botanical stripes & table wood grain seeds
+      const WALL_STRIPES = Array.from({ length: 19 }, (_, i) => i * 62);
+      const WOOD_GRAINS = Array.from({ length: 24 }, () => ({
+        yOff: rng(),
+        amp: 2.5 + rng() * 5.0,
+        freq: 0.006 + rng() * 0.011,
+        phase: rng() * Math.PI * 2,
+        alpha: 0.08 + rng() * 0.14,
+      }));
+
+      // Newsprint text column bars (pure graphic ink blocks for vintage newspaper wrap)
+      const NEWS_LINES = Array.from({ length: 14 }, (_, i) => ({
+        y: i * 11,
+        w: 0.48 + rng() * 0.44,
+        gap: rng() > 0.65,
+      }));
+
+      // Synced lyric lines with exact word-level Whisper + 0.05s RMS boundaries
+      // All fadeEnv windows strictly disjoint with silent pauses left text-free!
+      const LYRICS = [
+        {
+          start: 1.34, end: 3.62, fin: 0.16, fout: 0.18,
+          rows: [
+            [
+              { w: 'Ye', t: 1.34 },
+              { w: 'jo', t: 1.64 },
+              { w: 'poochhte', t: 1.82 },
+              { w: 'rehte', t: 2.20 },
+              { w: 'ho', t: 2.54 },
+            ],
+            [
+              { w: 'tum', t: 2.66 },
+              { w: 'haal', t: 2.84 },
+              { w: 'mera...', t: 3.22 },
+            ],
+          ],
+          accent: 'mera...',
+        },
+        {
+          start: 4.18, end: 5.96, fin: 0.14, fout: 0.16,
+          rows: [
+            [
+              { w: 'Agar', t: 4.18 },
+              { w: 'bata', t: 4.36 },
+              { w: 'doonga', t: 4.76 },
+            ],
+            [
+              { w: 'apna', t: 5.02 },
+              { w: 'dil', t: 5.28 },
+              { w: 'ka', t: 5.50 },
+              { w: 'dard', t: 5.64 },
+            ],
+          ],
+          accent: 'dard',
+        },
+        {
+          start: 6.08, end: 7.55, fin: 0.12, fout: 0.14,
+          rows: [
+            [
+              { w: 'To', t: 6.08 },
+              { w: 'saath', t: 6.36 },
+              { w: 'rahoge', t: 6.60 },
+            ],
+            [
+              { w: 'kya', t: 6.94 },
+              { w: 'tum', t: 7.08 },
+              { w: 'mere?', t: 7.22 },
+            ],
+          ],
+          accent: 'mere?',
+        },
+        {
+          start: 9.68, end: 11.52, fin: 0.14, fout: 0.16,
+          rows: [
+            [
+              { w: 'Tooti', t: 9.70 },
+              { w: 'hui', t: 9.92 },
+              { w: 'cheezon', t: 10.20 },
+              { w: 'ko', t: 10.52 },
+            ],
+            [
+              { w: 'haath', t: 10.58 },
+              { w: 'nahi', t: 10.92 },
+              { w: 'lagate', t: 11.10 },
+            ],
+          ],
+          accent: 'Tooti',
+        },
+        {
+          start: 11.74, end: 13.54, fin: 0.12, fout: 0.16,
+          rows: [
+            [
+              { w: 'Gharwale', t: 11.74 },
+              { w: 'batate', t: 12.12 },
+            ],
+            [
+              { w: 'nahi', t: 12.58 },
+              { w: 'kya', t: 12.82 },
+              { w: 'tere?', t: 13.00 },
+            ],
+          ],
+          accent: 'tere?',
+          finaleLine: true,
+        },
+      ];
+
+      // =====================================================================
+      // Organic Drawing Primitives
+      // =====================================================================
+
+      function drawRosePetal(x, y, scale, rot, dark, alpha) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+
+        const g = ctx.createRadialGradient(-4, -5, 2, 0, 2, 22);
+        if (dark) {
+          g.addColorStop(0, '#a31630');
+          g.addColorStop(0.55, '#68081a');
+          g.addColorStop(1, '#2b0209');
+        } else {
+          g.addColorStop(0, '#d83550');
+          g.addColorStop(0.52, '#8c1026');
+          g.addColorStop(1, '#3b040e');
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(0, 13);
+        ctx.bezierCurveTo(-15, 8, -19, -9, -6, -15);
+        ctx.bezierCurveTo(-1, -11, 2, -11, 7, -15);
+        ctx.bezierCurveTo(19, -9, 15, 8, 0, 13);
+        ctx.closePath();
+        ctx.fill();
+
+        // Delicate rim highlight along upper petal curl
+        ctx.strokeStyle = 'rgba(255, 198, 206, 0.28)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-11, -8);
+        ctx.bezierCurveTo(-5, -15, 5, -15, 11, -7);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Lush layered crimson rose built strictly from curved organic petals
+      function drawVelvetRose(cx, cy, r, tilt, bloomOpen = 1, glow = 0) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+
+        if (glow > 0.01) {
+          const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 2.1);
+          halo.addColorStop(0, `rgba(220, 42, 72, ${0.26 * glow})`);
+          halo.addColorStop(1, 'rgba(220, 42, 72, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const rings = [
+          { count: 6, dist: r * 0.50 * bloomOpen, pr: r * 0.68, c0: '#7f0c22', c1: '#2d030c' },
+          { count: 5, dist: r * 0.34 * bloomOpen, pr: r * 0.56, c0: '#b31936', c1: '#490613' },
+          { count: 4, dist: r * 0.18 * bloomOpen, pr: r * 0.42, c0: '#da2c4c', c1: '#650819' },
+        ];
+        for (let ri = 0; ri < rings.length; ri++) {
+          const ring = rings[ri];
+          for (let i = 0; i < ring.count; i++) {
+            const a = (i / ring.count) * Math.PI * 2 + ri * 0.72;
+            const px = Math.cos(a) * ring.dist;
+            const py = Math.sin(a) * ring.dist;
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(a + Math.PI * 0.5);
+            const g = ctx.createRadialGradient(0, -ring.pr * 0.28, 2, 0, ring.pr * 0.1, ring.pr * 1.1);
+            g.addColorStop(0, ring.c0);
+            g.addColorStop(1, ring.c1);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(0, ring.pr * 0.55);
+            ctx.bezierCurveTo(-ring.pr * 0.92, ring.pr * 0.28, -ring.pr * 0.88, -ring.pr * 0.68, 0, -ring.pr * 0.58);
+            ctx.bezierCurveTo(ring.pr * 0.88, -ring.pr * 0.68, ring.pr * 0.92, ring.pr * 0.28, 0, ring.pr * 0.55);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 190, 200, 0.20)';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(-ring.pr * 0.55, -ring.pr * 0.36);
+            ctx.bezierCurveTo(-ring.pr * 0.2, -ring.pr * 0.62, ring.pr * 0.2, -ring.pr * 0.62, ring.pr * 0.55, -ring.pr * 0.36);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+        // Tight center spiral bud
+        const core = ctx.createRadialGradient(-2, -2, 1, 0, 0, r * 0.28);
+        core.addColorStop(0, '#ff869a');
+        core.addColorStop(0.45, '#be1e3d');
+        core.addColorStop(1, '#3a030d');
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawArchWindowPath(cx, topY, bottomY, halfW) {
+        const springY = topY + halfW * 0.95;
+        ctx.beginPath();
+        ctx.moveTo(cx - halfW, bottomY);
+        ctx.lineTo(cx - halfW, springY);
+        ctx.bezierCurveTo(cx - halfW, topY + halfW * 0.24, cx - halfW * 0.34, topY + halfW * 0.14, cx, topY);
+        ctx.bezierCurveTo(cx + halfW * 0.34, topY + halfW * 0.14, cx + halfW, topY + halfW * 0.24, cx + halfW, springY);
+        ctx.lineTo(cx + halfW, bottomY);
+        ctx.closePath();
+      }
+
+      function drawCloudCluster(cl, x, alpha) {
+        ctx.save();
+        ctx.translate(x, cl.y);
+        ctx.scale(cl.scale, cl.scale);
+        for (const p of cl.puffs) {
+          const g = ctx.createRadialGradient(p.ox, p.oy - 6, 4, p.ox, p.oy, p.r);
+          g.addColorStop(0, `rgba(116, 42, 68, ${0.34 * alpha})`);
+          g.addColorStop(0.55, `rgba(68, 22, 44, ${0.18 * alpha})`);
+          g.addColorStop(1, 'rgba(30, 8, 22, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(p.ox, p.oy, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Multi-layer feathered volumetric light shaft (zero hard edges!)
+      function drawFeatheredShaft(ox, oy, angle, len, spreadNear, spreadFar, colorRGB, alpha) {
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(angle);
+        const layers = [
+          { wScale: 1.55, aScale: 0.28 },
+          { wScale: 1.05, aScale: 0.42 },
+          { wScale: 0.58, aScale: 0.36 },
+        ];
+        for (const l of layers) {
+          const sn = spreadNear * l.wScale;
+          const sf = spreadFar * l.wScale;
+          const g = ctx.createLinearGradient(0, 0, 0, len);
+          g.addColorStop(0, rgba(colorRGB, alpha * l.aScale));
+          g.addColorStop(0.28, rgba(colorRGB, alpha * l.aScale * 0.72));
+          g.addColorStop(0.75, rgba(colorRGB, alpha * l.aScale * 0.22));
+          g.addColorStop(1, rgba(colorRGB, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(-sn, 0);
+          ctx.lineTo(sn, 0);
+          ctx.lineTo(sf, len);
+          ctx.lineTo(-sf, len);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Curly bezier rising steam/incense wisps (never stacked circles)
+      function drawSteamWisp(bx, by, h, t, seed, alpha) {
+        ctx.save();
+        for (let k = 0; k < 3; k++) {
+          const ph = t * 1.15 + k * 2.1 + seed;
+          const amp = 10 + k * 4.5;
+          const segH = h * (0.78 + k * 0.14);
+          ctx.strokeStyle = `rgba(255, 224, 200, ${alpha * (0.45 - k * 0.1)})`;
+          ctx.lineWidth = 3.2 - k * 0.75;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(bx + (k - 1) * 8, by);
+          ctx.bezierCurveTo(
+            bx + Math.sin(ph) * amp,
+            by - segH * 0.34,
+            bx - Math.sin(ph + 1.4) * amp * 1.15,
+            by - segH * 0.68,
+            bx + Math.sin(ph + 2.4) * amp * 0.85,
+            by - segH
+          );
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Draw hanging vintage brass parlor lamp with organic flickering flame
+      function drawBrassLamp(x, y, sway, rmsBoost, coolShift, alpha) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(sway);
+
+        // Suspension chain reaching ceiling
+        ctx.strokeStyle = 'rgba(72, 46, 30, 0.9)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, -340);
+        ctx.lineTo(0, -48);
+        ctx.stroke();
+        for (let cy = -320; cy < -50; cy += 22) {
+          ctx.strokeStyle = 'rgba(196, 146, 84, 0.55)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, cy, 4.5, 8.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Lamp aura glow
+        const auraR = 230 + rmsBoost * 110;
+        const lampCol = mixRGB([255, 192, 108], [218, 96, 114], coolShift * 0.58);
+        const aura = ctx.createRadialGradient(0, 12, 8, 0, 12, auraR);
+        aura.addColorStop(0, rgba(lampCol, (0.48 + rmsBoost * 0.24) * alpha));
+        aura.addColorStop(0.38, rgba(lampCol, (0.16 + rmsBoost * 0.12) * alpha));
+        aura.addColorStop(1, rgba(lampCol, 0));
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 12, auraR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dome cap
+        const brass = ctx.createLinearGradient(-46, -42, 46, -42);
+        brass.addColorStop(0, '#503018');
+        brass.addColorStop(0.35, '#d19a4f');
+        brass.addColorStop(0.6, '#f6d492');
+        brass.addColorStop(1, '#3d210f');
+        ctx.fillStyle = brass;
+        ctx.beginPath();
+        ctx.moveTo(-48, -18);
+        ctx.bezierCurveTo(-40, -52, -16, -58, 0, -64);
+        ctx.bezierCurveTo(16, -58, 40, -52, 48, -18);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ribbed amber glass body
+        const gl = ctx.createRadialGradient(0, 10, 4, 0, 14, 42);
+        gl.addColorStop(0, rgba([255, 248, 224], 0.96 * alpha));
+        gl.addColorStop(0.55, rgba(lampCol, 0.72 * alpha));
+        gl.addColorStop(1, rgba([120, 32, 30], 0.75 * alpha));
+        ctx.fillStyle = gl;
+        ctx.beginPath();
+        ctx.moveTo(-36, -16);
+        ctx.bezierCurveTo(-46, 8, -42, 38, -24, 52);
+        ctx.lineTo(24, 52);
+        ctx.bezierCurveTo(42, 38, 46, 8, 36, -16);
+        ctx.closePath();
+        ctx.fill();
+
+        // Brass vertical cage ribs
+        ctx.strokeStyle = 'rgba(72, 42, 20, 0.85)';
+        ctx.lineWidth = 2.6;
+        for (const rx of [-24, 0, 24]) {
+          ctx.beginPath();
+          ctx.moveTo(rx * 0.95, -16);
+          ctx.quadraticCurveTo(rx * 1.25, 18, rx * 0.72, 52);
+          ctx.stroke();
+        }
+
+        // Bottom finial ring
+        ctx.fillStyle = brass;
+        ctx.beginPath();
+        ctx.ellipse(0, 56, 26, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-10, 62);
+        ctx.lineTo(0, 82);
+        ctx.lineTo(10, 62);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // Draw tall minimalist AVS poet holding vintage newsprint-wrapped dark-rose bouquet
+      function drawPoetWithBouquet(cx, baseY, scale, t, gazeLift, bouquetLift, breath, finalePulse) {
+        ctx.save();
+        ctx.translate(cx, baseY);
+        ctx.scale(scale, scale);
+
+        const sway = Math.sin(t * 0.72) * 3.5;
+        const headNod = lerp(0.05, -0.06, gazeLift) + Math.sin(t * 0.95) * 0.01;
+        // Soft drop shadow anchor behind shoulders
+        const backAura = ctx.createRadialGradient(0, -340, 20, 0, -300, 320);
+        backAura.addColorStop(0, `rgba(218, 48, 76, ${0.18 + finalePulse * 0.16})`);
+        backAura.addColorStop(0.55, `rgba(90, 12, 26, ${0.10 + finalePulse * 0.08})`);
+        backAura.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = backAura;
+        ctx.beginPath();
+        ctx.arc(0, -300, 320, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer draped charcoal overcoat (signature tall minimalist rounded AVS silhouette)
+        ctx.save();
+        ctx.translate(sway * 0.35, -breath * 4.5);
+        const coatG = ctx.createLinearGradient(-170, -360, 170, 120);
+        coatG.addColorStop(0, '#0c080c');
+        coatG.addColorStop(0.45, '#191219');
+        coatG.addColorStop(0.82, '#100b12');
+        coatG.addColorStop(1, '#070508');
+        ctx.fillStyle = coatG;
+        ctx.beginPath();
+        ctx.moveTo(-184, 150);
+        ctx.bezierCurveTo(-194, -40, -172, -238, -112, -298);
+        ctx.bezierCurveTo(-68, -330, -28, -336, 0, -336);
+        ctx.bezierCurveTo(28, -336, 68, -330, 112, -298);
+        ctx.bezierCurveTo(172, -238, 194, -40, 184, 150);
+        ctx.closePath();
+        ctx.fill();
+
+        // Warm amber/crimson rim highlight along shoulders
+        ctx.strokeStyle = `rgba(255, 194, 140, ${0.30 + finalePulse * 0.25})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-152, -162);
+        ctx.bezierCurveTo(-148, -242, -110, -298, -42, -328);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(224, 72, 98, ${0.26 + finalePulse * 0.22})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(152, -162);
+        ctx.bezierCurveTo(148, -242, 110, -298, 42, -328);
+        ctx.stroke();
+
+        // Crisp ivory shirt collar + dark slim tie peeking beneath bouquet
+        ctx.fillStyle = '#e5dcd2';
+        ctx.beginPath();
+        ctx.moveTo(-38, -330);
+        ctx.lineTo(0, -232);
+        ctx.lineTo(38, -330);
+        ctx.lineTo(18, -342);
+        ctx.lineTo(0, -320);
+        ctx.lineTo(-18, -342);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#120d14';
+        ctx.beginPath();
+        ctx.moveTo(-12, -310);
+        ctx.lineTo(12, -310);
+        ctx.lineTo(16, -240);
+        ctx.lineTo(0, -210);
+        ctx.lineTo(-16, -240);
+        ctx.closePath();
+        ctx.fill();
+
+        // Tailored suit lapels with delicate stitched edge
+        ctx.fillStyle = '#201822';
+        ctx.beginPath();
+        ctx.moveTo(-40, -328);
+        ctx.lineTo(-86, -296);
+        ctx.lineTo(-56, -158);
+        ctx.lineTo(0, -210);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(40, -328);
+        ctx.lineTo(86, -296);
+        ctx.lineTo(56, -158);
+        ctx.lineTo(0, -210);
+        ctx.closePath();
+        ctx.fill();
+
+        // Neck & head
+        ctx.save();
+        ctx.translate(0, -332);
+        ctx.rotate(headNod);
+
+        const neckG = ctx.createLinearGradient(-22, -40, 22, 10);
+        neckG.addColorStop(0, '#c79779');
+        neckG.addColorStop(0.5, '#b68365');
+        neckG.addColorStop(1, '#7a523e');
+        ctx.fillStyle = neckG;
+        ctx.beginPath();
+        ctx.roundRect(-24, -42, 48, 56, 16);
+        ctx.fill();
+
+        // Head base warm shaded skin
+        const faceG = ctx.createRadialGradient(-16, -108, 10, 0, -96, 86);
+        faceG.addColorStop(0, '#e3b899');
+        faceG.addColorStop(0.58, '#ba8868');
+        faceG.addColorStop(1, '#6f4736');
+        ctx.fillStyle = faceG;
+        ctx.beginPath();
+        ctx.ellipse(0, -104, 62, 76, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Soft ear highlight
+        ctx.fillStyle = '#b48060';
+        ctx.beginPath();
+        ctx.ellipse(-60, -100, 10, 17, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(60, -100, 10, 17, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Expressive eyes (visible above bouquet during opening & gazeLift; blinking deterministically)
+        const blinkCycle = (t + 0.8) % 4.3;
+        const isBlink = blinkCycle > 4.14 || (t > 13.1 && t < 13.28);
+        const eyeY = -104;
+        for (const side of [-1, 1]) {
+          const ex = side * 23;
+          // Soft brow shadow
+          ctx.strokeStyle = 'rgba(28, 16, 18, 0.82)';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(ex - side * 12, eyeY - 14 - gazeLift * 2.5);
+          ctx.quadraticCurveTo(ex, eyeY - 19 - gazeLift * 3.5, ex + side * 11, eyeY - 13);
+          ctx.stroke();
+
+          if (isBlink) {
+            ctx.strokeStyle = '#241418';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(ex - 9, eyeY + 1);
+            ctx.quadraticCurveTo(ex, eyeY + 4, ex + 9, eyeY + 1);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = '#1c1014';
+            ctx.beginPath();
+            ctx.ellipse(ex, eyeY - gazeLift * 2, 7.2, 5.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Expressive amber-gold reflection glint
+            ctx.fillStyle = `rgba(255, 226, 176, ${0.72 + gazeLift * 0.28})`;
+            ctx.beginPath();
+            ctx.arc(ex - 2.1, eyeY - 1.8 - gazeLift * 2, 2.0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Subtle melancholic mouth curve (quiet half-smile fading into composure)
+        ctx.strokeStyle = 'rgba(92, 48, 42, 0.78)';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-12, -59);
+        ctx.quadraticCurveTo(0, -56 - gazeLift * 3, 12, -61);
+        ctx.stroke();
+
+        // Layered tapered wavy dark hair silhouette (swept cleanly above expressive eyes!)
+        ctx.fillStyle = '#0e0910';
+        ctx.beginPath();
+        ctx.moveTo(-66, -94);
+        ctx.bezierCurveTo(-76, -158, -50, -206, 0, -208);
+        ctx.bezierCurveTo(50, -206, 76, -158, 66, -94);
+        // Sculpted natural sideburns & parted curtain forehead bangs framing eyes without blocking them
+        ctx.lineTo(57, -104);
+        ctx.bezierCurveTo(54, -124, 42, -138, 22, -142);
+        ctx.bezierCurveTo(10, -144, 3, -134, -2, -126);
+        ctx.bezierCurveTo(-7, -136, -18, -146, -34, -140);
+        ctx.bezierCurveTo(-48, -134, -55, -120, -57, -102);
+        ctx.closePath();
+        ctx.fill();
+
+        // Delicate tapered feather-tip locks swept gracefully to the temples
+        ctx.fillStyle = '#150d16';
+        // Left swept tuft
+        ctx.beginPath();
+        ctx.moveTo(-4, -186);
+        ctx.bezierCurveTo(-30, -172, -48, -148, -50, -124);
+        ctx.bezierCurveTo(-38, -136, -24, -146, -6, -148);
+        ctx.closePath();
+        ctx.fill();
+        // Right swept tuft
+        ctx.beginPath();
+        ctx.moveTo(4, -188);
+        ctx.bezierCurveTo(32, -172, 50, -148, 52, -122);
+        ctx.bezierCurveTo(39, -134, 24, -144, 6, -148);
+        ctx.closePath();
+        ctx.fill();
+        // Soft single center wisp falling gently between brows
+        ctx.fillStyle = '#0c080e';
+        ctx.beginPath();
+        ctx.moveTo(-4, -158);
+        ctx.bezierCurveTo(-12, -142, -10, -128, -4, -120);
+        ctx.bezierCurveTo(-1, -130, 3, -142, 4, -156);
+        ctx.closePath();
+        ctx.fill();
+        // Warm golden-amber rim sheen on hair crown
+        ctx.strokeStyle = `rgba(246, 184, 134, ${0.36 + finalePulse * 0.24})`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(-48, -174);
+        ctx.bezierCurveTo(-16, -206, 26, -204, 52, -172);
+        ctx.stroke();
+        // Secondary subtle burgundy rim along right hair edge
+        ctx.strokeStyle = `rgba(214, 72, 98, ${0.26 + finalePulse * 0.20})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(48, -162);
+        ctx.bezierCurveTo(64, -140, 68, -118, 63, -98);
+        ctx.stroke();
+
+        ctx.restore(); // end head
+
+        // Vintage Newsprint-Wrapped Dark Crimson Rose Bouquet (iconic reference homage!)
+        const bx = 6 + Math.sin(t * 0.9) * 2.5;
+        const by = lerp(-158, -264, bouquetLift) - breath * 2.5;
+        const bRot = lerp(-0.10, -0.04, bouquetLift) + Math.sin(t * 0.85) * 0.012;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(bRot);
+
+        // Soft ivory tissue collar peeking behind the dark crimson roses
+        ctx.fillStyle = 'rgba(244, 232, 214, 0.86)';
+        ctx.beginPath();
+        ctx.moveTo(-64, -92);
+        ctx.quadraticCurveTo(-48, -142, -18, -138);
+        ctx.quadraticCurveTo(0, -154, 20, -138);
+        ctx.quadraticCurveTo(50, -140, 64, -88);
+        ctx.lineTo(0, -68);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dark crimson rose cluster nestled inside newsprint cone
+        const bloom = 0.95 + finalePulse * 0.14;
+        const roseSpots = [
+          [-38, -108, 30, -0.4],
+          [34, -106, 29, 0.4],
+          [0, -124, 32, 0.05],
+          [-22, -78, 28, -0.2],
+          [24, -78, 28, 0.25],
+          [0, -90, 34, 0.0],
+        ];
+        for (const [rx, ry, rr, rt] of roseSpots) {
+          drawVelvetRose(rx, ry, rr, rt, bloom, 0.55 + finalePulse * 0.4);
+        }
+
+        // Eucalyptus / dark olive leaf tips peeking behind roses
+        ctx.fillStyle = '#1b2b20';
+        for (const lx of [-58, -42, 46, 62]) {
+          ctx.beginPath();
+          ctx.moveTo(lx * 0.5, -80);
+          ctx.quadraticCurveTo(lx, -128, lx * 1.15, -148);
+          ctx.quadraticCurveTo(lx * 0.72, -122, lx * 0.35, -84);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Back fold of vintage newsprint cone
+        const paperBack = ctx.createLinearGradient(-88, -110, 88, 120);
+        paperBack.addColorStop(0, '#c2ad8c');
+        paperBack.addColorStop(0.5, '#a8906f');
+        paperBack.addColorStop(1, '#755e43');
+        ctx.fillStyle = paperBack;
+        ctx.beginPath();
+        ctx.moveTo(-94, -110);
+        ctx.lineTo(-42, 118);
+        ctx.lineTo(44, 118);
+        ctx.lineTo(94, -106);
+        ctx.lineTo(36, -68);
+        ctx.lineTo(-34, -72);
+        ctx.closePath();
+        ctx.fill();
+
+        // Front folded vintage newsprint sheet (with faux print lines + Diegetic AVS Mark #2!)
+        const paperFront = ctx.createLinearGradient(-80, -82, 72, 108);
+        paperFront.addColorStop(0, '#dfd0b4');
+        paperFront.addColorStop(0.45, '#cbb594');
+        paperFront.addColorStop(1, '#8c7252');
+        ctx.fillStyle = paperFront;
+        ctx.beginPath();
+        ctx.moveTo(-88, -78);
+        ctx.quadraticCurveTo(-24, -46, 22, -52);
+        ctx.lineTo(86, -86);
+        ctx.lineTo(42, 112);
+        ctx.lineTo(-38, 114);
+        ctx.closePath();
+        ctx.fill();
+
+        // Clip printed ink typography onto the paper surface
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(-88, -78);
+        ctx.quadraticCurveTo(-24, -46, 22, -52);
+        ctx.lineTo(86, -86);
+        ctx.lineTo(42, 112);
+        ctx.lineTo(-38, 114);
+        ctx.closePath();
+        ctx.clip();
+
+        // Subtle crease fold shadow
+        const crease = ctx.createLinearGradient(-16, 0, 26, 0);
+        crease.addColorStop(0, 'rgba(54,36,20,0)');
+        crease.addColorStop(0.5, 'rgba(54,36,20,0.22)');
+        crease.addColorStop(1, 'rgba(255,244,224,0.12)');
+        ctx.fillStyle = crease;
+        ctx.fillRect(-20, -100, 48, 240);
+
+        // Diegetic AVS Mark #2 — vintage newspaper masthead physically printed on the wrap!
+        ctx.save();
+        ctx.translate(4, -18);
+        ctx.rotate(-0.10);
+        ctx.font = `700 13px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(52, 34, 24, 0.72)';
+        ctx.fillText('A V S  ·  A L F A A Z', 0, 0);
+        ctx.strokeStyle = 'rgba(52, 34, 24, 0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-64, 5);
+        ctx.lineTo(64, 5);
+        ctx.stroke();
+        ctx.restore();
+
+        // Faux newsprint ink column lines
+        ctx.fillStyle = 'rgba(66, 46, 32, 0.28)';
+        for (const nl of NEWS_LINES) {
+          if (nl.gap) continue;
+          ctx.fillRect(-62, -2 + nl.y, 122 * nl.w * 0.46, 3.2);
+          ctx.fillRect(10, -4 + nl.y, 112 * nl.w * 0.44, 3.2);
+        }
+        ctx.restore();
+
+        // Twine ribbon tied tightly around bouquet waist
+        ctx.strokeStyle = '#5a1e28';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-48, 62);
+        ctx.quadraticCurveTo(2, 74, 50, 58);
+        ctx.stroke();
+        ctx.strokeStyle = '#9c3c4c';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-44, 60);
+        ctx.quadraticCurveTo(2, 71, 46, 56);
+        ctx.stroke();
+
+        // Sculpted warm shaded hand clasping the bouquet waist naturally + silver ring
+        const thumbG = ctx.createRadialGradient(25, 50, 3, 28, 54, 18);
+        thumbG.addColorStop(0, '#e3b899');
+        thumbG.addColorStop(0.65, '#b48060');
+        thumbG.addColorStop(1, '#7a503c');
+        ctx.fillStyle = thumbG;
+        // Back thumb silhouette resting gently behind right edge of cone
+        ctx.beginPath();
+        ctx.ellipse(28, 54, 10, 18, 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        // Diagonal overlapping tapered fingers cradling the narrow paper wrap
+        for (let fi = 0; fi < 4; fi++) {
+          const fy = 46 + fi * 12;
+          const fx = -16 + Math.abs(fi - 1.5) * 2.5;
+          const fw = 36 - Math.abs(fi - 1.4) * 5;
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.rotate(-0.14 + fi * 0.04);
+          const fG = ctx.createLinearGradient(-fw * 0.5, -5, fw * 0.5, 7);
+          fG.addColorStop(0, '#c89272');
+          fG.addColorStop(0.55, '#e2b798');
+          fG.addColorStop(1, '#9d6a4f');
+          ctx.fillStyle = fG;
+          ctx.beginPath();
+          ctx.roundRect(-fw * 0.5, -5, fw, 12, 6);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(66, 36, 26, 0.48)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          // Silver signet ring glint on ring finger!
+          if (fi === 2) {
+            ctx.fillStyle = '#ece9e4';
+            ctx.fillRect(0, -5, 5, 11);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(0, -5, 5, 11);
+          }
+          ctx.restore();
+        }
+        // Dark coat cuff wrist supporting hand softly from lower-left
+        ctx.fillStyle = '#0e0910';
+        ctx.beginPath();
+        ctx.moveTo(-64, 96);
+        ctx.quadraticCurveTo(-40, 74, -22, 66);
+        ctx.lineTo(-10, 92);
+        ctx.lineTo(-42, 122);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#e0d3c3';
+        ctx.beginPath();
+        ctx.moveTo(-29, 68);
+        ctx.lineTo(-19, 63);
+        ctx.lineTo(-9, 88);
+        ctx.lineTo(-19, 94);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore(); // end bouquet
+        ctx.restore(); // end coat
+        ctx.restore(); // end poet
+      }
+
+      // Draw hero foreground crystal glass cloche with a crimson rose inside + brass base + Diegetic AVS Mark #3
+      function drawGlassRoseCloche(cx, baseY, scale, t, crackProg, shatterProg, rmsBoost) {
+        ctx.save();
+        ctx.translate(cx, baseY);
+        ctx.scale(scale, scale);
+
+        // Soft warm table contact shadow
+        const sh = ctx.createRadialGradient(0, 12, 18, 0, 12, 148);
+        sh.addColorStop(0, 'rgba(0,0,0,0.72)');
+        sh.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = sh;
+        ctx.beginPath();
+        ctx.ellipse(0, 12, 148, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dark walnut & brushed brass plinth base
+        const baseG = ctx.createLinearGradient(-122, -26, 122, 18);
+        baseG.addColorStop(0, '#1e0e0b');
+        baseG.addColorStop(0.28, '#4a261c');
+        baseG.addColorStop(0.55, '#683826');
+        baseG.addColorStop(0.82, '#341a13');
+        baseG.addColorStop(1, '#180a08');
+        ctx.fillStyle = baseG;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 120, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(-120, -24, 240, 24);
+        ctx.beginPath();
+        ctx.ellipse(0, -24, 120, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Brushed brass inner rim groove
+        ctx.strokeStyle = 'rgba(232, 182, 108, 0.55)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -24, 104, 16, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Diegetic AVS Mark #3 — engraved antique brass nameplate physically affixed to the wooden plinth!
+        ctx.save();
+        const plateG = ctx.createLinearGradient(-34, -18, 34, 4);
+        plateG.addColorStop(0, '#855829');
+        plateG.addColorStop(0.5, '#e8bc72');
+        plateG.addColorStop(1, '#6f451c');
+        ctx.fillStyle = plateG;
+        ctx.beginPath();
+        ctx.roundRect(-34, -17, 68, 20, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 232, 186, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#2d1609';
+        ctx.font = `700 11px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('A V S', 0, -6.5);
+        ctx.restore();
+
+        // Rose resting inside the dome (remains intact & glowing softly even as glass shatters!)
+        const stemTilt = Math.sin(t * 0.9) * 0.025 + shatterProg * 0.08;
+        ctx.save();
+        ctx.translate(0, -26);
+        ctx.rotate(stemTilt);
+        // Stem
+        ctx.strokeStyle = '#283d2b';
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-12, -55, 16, -110, 4, -155);
+        ctx.stroke();
+        // Fallen velvet petals settled on plinth inside glass
+        drawRosePetal(-42, -2, 0.72, -0.4, false, 0.92);
+        drawRosePetal(38, 1, 0.68, 0.7, true, 0.90);
+        drawRosePetal(14, 4, 0.62, -1.1, false, 0.85);
+        // Hero blooming crimson rose
+        drawVelvetRose(4, -162, 42, -0.18, 1.0 + shatterProg * 0.12, 0.85 + rmsBoost * 0.7);
+        ctx.restore();
+
+        // Intact / cracking glass bell dome (fades out instantaneously on shatter @ 13.65s!)
+        const domeAlpha = clamp(1 - shatterProg * 5.0, 0, 1);
+        if (domeAlpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = domeAlpha;
+
+          // Glass body gradient
+          const glassG = ctx.createRadialGradient(-36, -196, 12, 0, -140, 150);
+          glassG.addColorStop(0, 'rgba(255, 244, 240, 0.22)');
+          glassG.addColorStop(0.55, 'rgba(220, 160, 174, 0.08)');
+          glassG.addColorStop(1, 'rgba(255, 200, 180, 0.22)');
+          ctx.fillStyle = glassG;
+          ctx.beginPath();
+          ctx.moveTo(-102, -24);
+          ctx.lineTo(-102, -168);
+          ctx.bezierCurveTo(-102, -248, -56, -296, 0, -296);
+          ctx.bezierCurveTo(56, -296, 102, -248, 102, -168);
+          ctx.lineTo(102, -24);
+          ctx.ellipse(0, -24, 102, 16, 0, 0, Math.PI, false);
+          ctx.closePath();
+          ctx.fill();
+
+          // Curved glass outer outline & bright window specular streak
+          ctx.strokeStyle = 'rgba(255, 232, 226, 0.50)';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(-102, -24);
+          ctx.lineTo(-102, -168);
+          ctx.bezierCurveTo(-102, -248, -56, -296, 0, -296);
+          ctx.bezierCurveTo(56, -296, 102, -248, 102, -168);
+          ctx.lineTo(102, -24);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 248, 240, 0.42)';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-78, -86);
+          ctx.bezierCurveTo(-78, -172, -56, -244, -22, -270);
+          ctx.stroke();
+
+          // Top finial knob
+          ctx.fillStyle = 'rgba(255, 234, 220, 0.55)';
+          ctx.beginPath();
+          ctx.arc(0, -304, 10, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Progressive delicate hairline crystal fracture network (8.85s -> 13.55s!)
+          if (crackProg > 0.01) {
+            const branches = [
+              [[0, -178], [-12, -162], [-28, -151], [-48, -138], [-64, -118], [-84, -96], [-96, -74]],
+              [[0, -178], [16, -164], [34, -148], [52, -132], [72, -108], [90, -76]],
+              [[0, -178], [-5, -198], [8, -220], [-2, -246], [5, -274]],
+              [[-28, -151], [-16, -126], [-26, -98], [-12, -68], [-22, -36]],
+              [[34, -148], [22, -122], [44, -92], [32, -60], [42, -34]],
+              [[-48, -138], [-44, -168], [-66, -196], [-58, -224]],
+              [[52, -132], [68, -158], [82, -184]],
+              [[-16, -126], [6, -110], [22, -122]],
+            ];
+            for (let bi = 0; bi < branches.length; bi++) {
+              const pts = branches[bi];
+              const segStart = bi * 0.085;
+              const localP = clamp((crackProg - segStart) / 0.34, 0, 1);
+              if (localP <= 0) continue;
+              const totalSegs = pts.length - 1;
+              const reach = localP * totalSegs;
+
+              ctx.save();
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              // Subtle feathered warm rose-gold aura along glass edge
+              ctx.strokeStyle = `rgba(255, 198, 138, ${0.34 * localP})`;
+              ctx.lineWidth = 3.0;
+              ctx.beginPath();
+              ctx.moveTo(pts[0][0], pts[0][1]);
+              for (let s = 0; s < totalSegs; s++) {
+                const u = clamp(reach - s, 0, 1);
+                if (u <= 0) break;
+                ctx.lineTo(lerp(pts[s][0], pts[s + 1][0], u), lerp(pts[s][1], pts[s + 1][1], u));
+              }
+              ctx.stroke();
+
+              // Razor-fine crystalline white fracture core
+              ctx.strokeStyle = `rgba(255, 250, 244, ${0.90 * localP})`;
+              ctx.lineWidth = 1.15;
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Silhouetted hesitating hand reaching near the cracked rose & pulling back ("haath nahi lagate")
+      function drawHesitatingHand(t) {
+        // Active between 9.95s and 12.10s, peaks close at ~10.75s ("haath"), withdraws cleanly!
+        if (t < 9.95 || t > 12.15) return;
+        const approach = easeOutCubic(clamp((t - 9.95) / 0.72, 0, 1));
+        const retreat = easeInOutSine(clamp((t - 10.92) / 1.05, 0, 1));
+        const reach = approach * (1 - retreat);
+        const alpha = smooth(clamp((t - 9.95) / 0.25, 0, 1)) * (1 - smooth(clamp((t - 11.75) / 0.40, 0, 1)));
+        const tremble = Math.sin(t * 24) * 2.2 * reach * (1 - retreat * 0.5);
+
+        const hx = lerp(1140, 746, reach) + tremble;
+        const hy = lerp(1038, 1004, reach) + Math.cos(t * 17) * 1.5 * reach;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(hx, hy);
+        ctx.rotate(lerp(0.18, -0.06, reach));
+
+        // Soft coat sleeve & cuff entering from right edge
+        ctx.fillStyle = '#0e080d';
+        ctx.beginPath();
+        ctx.moveTo(105, -24);
+        ctx.lineTo(420, 42);
+        ctx.lineTo(420, 134);
+        ctx.lineTo(94, 58);
+        ctx.closePath();
+        ctx.fill();
+
+        // Warm rim along upper wrist
+        ctx.strokeStyle = 'rgba(248, 198, 152, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(105, -24);
+        ctx.lineTo(380, 34);
+        ctx.stroke();
+
+        // Delicate pale ivory cuff
+        ctx.fillStyle = '#e0d3c3';
+        ctx.beginPath();
+        ctx.moveTo(78, -20);
+        ctx.lineTo(108, -24);
+        ctx.lineTo(96, 58);
+        ctx.lineTo(66, 50);
+        ctx.closePath();
+        ctx.fill();
+
+        // Reaching palm & tapered fingers curving gently away from glass
+        const skin = ctx.createLinearGradient(-72, -16, 82, 48);
+        skin.addColorStop(0, '#e6bd9e');
+        skin.addColorStop(0.55, '#b68062');
+        skin.addColorStop(1, '#6f4835');
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.moveTo(78, -12);
+        ctx.bezierCurveTo(22, -26, -24, -18, -56, -4);
+        ctx.bezierCurveTo(-68, 2, -66, 12, -52, 14);
+        ctx.bezierCurveTo(-24, 16, 22, 42, 68, 42);
+        ctx.closePath();
+        ctx.fill();
+
+        // Index & middle fingertips poised millimetres from the fracture
+        ctx.strokeStyle = '#c48d6d';
+        ctx.lineWidth = 9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-12, -8);
+        ctx.quadraticCurveTo(-48, -16, -78, -2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-8, 6);
+        ctx.quadraticCurveTo(-42, 8, -70, 22);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Draw crisp editorial Roman Urdu captions with word-by-word glow inside Reels safe zone
+      function drawCaptions(t) {
+        const active = LYRICS.find((l) => t >= l.start && t <= l.end);
+        if (!active) return;
+
+        const env = fadeEnv(t, active.start, active.end, active.fin, active.fout);
+        if (env <= 0.005) return;
+
+        const cx = W * 0.5;
+        const baseY = active.rows.length === 2 ? 1400 : 1435;
+        const rise = (1 - easeOutCubic(clamp((t - active.start) / 0.24, 0, 1))) * 14;
+
+        ctx.save();
+        ctx.globalAlpha = env;
+
+        // Soft feathered dark scrim behind caption for instant legibility over warm glow
+        const scrim = ctx.createRadialGradient(cx, baseY + 24, 30, cx, baseY + 24, 460);
+        scrim.addColorStop(0, 'rgba(10, 2, 5, 0.72)');
+        scrim.addColorStop(0.58, 'rgba(10, 2, 5, 0.34)');
+        scrim.addColorStop(1, 'rgba(10, 2, 5, 0)');
+        ctx.fillStyle = scrim;
+        ctx.beginPath();
+        ctx.ellipse(cx, baseY + 24, 460, 138, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const fontSize = active.finaleLine ? 56 : 52;
+        ctx.font = `italic 500 ${fontSize}px ${SERIF}`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        const spaceW = ctx.measureText(' ').width * 1.15;
+        const rowGap = active.finaleLine ? 68 : 64;
+
+        for (let r = 0; r < active.rows.length; r++) {
+          const words = active.rows[r];
+          const widths = words.map((item) => ctx.measureText(item.w).width);
+          const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * (words.length - 1);
+          let curX = cx - totalW / 2;
+          const ry = baseY + r * rowGap + rise;
+
+          for (let i = 0; i < words.length; i++) {
+            const item = words[i];
+            const spoken = smooth(clamp((t - item.t + 0.05) / 0.16, 0, 1));
+            const isAccent = item.w === active.accent;
+
+            ctx.save();
+            // Subtle warm halo shadow behind crisp typography
+            ctx.shadowColor = isAccent
+              ? `rgba(224, 62, 86, ${0.55 * spoken})`
+              : 'rgba(0, 0, 0, 0.85)';
+            ctx.shadowBlur = isAccent ? 18 : 12;
+            ctx.shadowOffsetY = 3;
+
+            const baseCol = isAccent ? [255, 224, 200] : [244, 232, 220];
+            const litCol = isAccent ? [255, 168, 178] : [255, 246, 234];
+            const col = mixRGB([212, 194, 186], mixRGB(baseCol, litCol, spoken), 0.35 + spoken * 0.65);
+
+            ctx.fillStyle = rgba(col, 0.62 + spoken * 0.38);
+            ctx.fillText(item.w, curX, ry);
+
+            // Delicate rose-gold underline sweep beneath the punchline accent word
+            if (isAccent && spoken > 0.1) {
+              const ulW = widths[i] * easeOutCubic(spoken);
+              const ulGrad = ctx.createLinearGradient(curX, 0, curX + widths[i], 0);
+              ulGrad.addColorStop(0, 'rgba(232, 92, 110, 0.1)');
+              ulGrad.addColorStop(0.5, 'rgba(255, 214, 170, 0.85)');
+              ulGrad.addColorStop(1, 'rgba(232, 92, 110, 0.1)');
+              ctx.strokeStyle = ulGrad;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              ctx.moveTo(curX, ry + fontSize * 0.58);
+              ctx.lineTo(curX + ulW, ry + fontSize * 0.58);
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            curX += widths[i] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // Pure Deterministic Main Frame Renderer
+      // =====================================================================
+
+      function renderFrame(rawT) {
+        const t = clamp(Number.isFinite(rawT) ? rawT : 0, 0, DURATION);
+        const rms = sampleRMS(t);
+        const rmsBoost = clamp((rms - 0.03) / 0.25, 0, 1);
+
+        // Narrative timeline envelopes
+        const cheer1 = fadeEnv(t, 0.62, 1.18, 0.12, 0.26);
+        const cheer2 = fadeEnv(t, 7.55, 9.10, 0.12, 0.52);
+        const finaleBurst = clamp((t - 13.62) / 2.95, 0, 1);
+        const shatterProg = t >= 13.62 ? easeOutCubic(clamp((t - 13.62) / 1.95, 0, 1)) : 0;
+        const crackProg = clamp((t - 8.85) / 4.65, 0, 1);
+        const bouquetLift = smooth(clamp((t - 3.60) / 1.25, 0, 1)) * (1 - 0.38 * smooth(clamp((t - 9.2) / 0.85, 0, 1)));
+        const gazeLift = smooth(clamp((t - 5.95) / 0.85, 0, 1)) * (1 - 0.65 * smooth(clamp((t - 12.6) / 1.0, 0, 1)));
+        const coolShift = smooth(clamp((t - 8.60) / 1.40, 0, 1)) * (1 - 0.52 * smooth(clamp((t - 13.62) / 0.6, 0, 1)));
+        const breath = 0.5 + 0.5 * Math.sin(t * 1.45);
+        const finaleGlow = t >= 13.62 ? Math.sin(clamp((t - 13.62) / 2.95, 0, 1) * Math.PI * 0.85) : 0;
+
+        // Smooth continuous camera choreography across Acts I → II → III (keep hanging lamp framed cleanly!)
+        let camScale = 1.0 + 0.038 * smooth(clamp(t / 6.0, 0, 1));
+        let camX = Math.sin(t * 0.34) * 12;
+        let camY = 6 * smooth(clamp(t / 6.0, 0, 1));
+        // Act II intimate push-in (6.0 - 9.6s)
+        const act2 = smooth(clamp((t - 5.8) / 2.4, 0, 1));
+        camScale += 0.042 * act2;
+        camY += 8 * act2;
+        // Act III subtle frame focus on cracked dome & poet (9.4 - 13.6s)
+        const act3 = smooth(clamp((t - 8.9) / 1.5, 0, 1)) * (1 - smooth(clamp((t - 13.55) / 0.9, 0, 1)));
+        camScale += 0.025 * act3;
+        camY += -10 * act3;
+        // Explosive micro-recoil breath @ 13.65s
+        if (t >= 13.62 && t < 14.35) {
+          camScale += Math.sin(((t - 13.62) / 0.73) * Math.PI) * 0.032;
+        }
+
+        // Background parlor velvet crimson gradient (full-bleed 1080x1920)
+        const wallTop = mixRGB([24, 4, 10], [18, 5, 16], coolShift);
+        const wallMid = mixRGB([74, 10, 24], [48, 10, 24], coolShift);
+        const wallBot = mixRGB([34, 4, 12], [18, 3, 9], coolShift);
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+        bgGrad.addColorStop(0, rgba(wallTop, 1));
+        bgGrad.addColorStop(0.42, rgba(wallMid, 1));
+        bgGrad.addColorStop(0.76, rgba(mixRGB([52, 8, 18], [28, 6, 15], coolShift), 1));
+        bgGrad.addColorStop(1, rgba(wallBot, 1));
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.save();
+        ctx.translate(W / 2 + camX, H / 2 + camY);
+        ctx.scale(camScale, camScale);
+        ctx.translate(-W / 2, -H / 2);
+
+        // Subtle vertical damask parlor wallpaper stripes
+        for (const sx of WALL_STRIPES) {
+          ctx.fillStyle = 'rgba(255, 150, 140, 0.024)';
+          ctx.fillRect(sx, 0, 24, 1180);
+          ctx.fillStyle = 'rgba(10, 2, 6, 0.14)';
+          ctx.fillRect(sx + 30, 0, 14, 1180);
+        }
+
+        // Warm central wall radial wash behind arch
+        const wash = ctx.createRadialGradient(540, 560, 40, 540, 580, 680);
+        wash.addColorStop(0, rgba(mixRGB([194, 48, 72], [120, 32, 62], coolShift), 0.24 + cheer2 * 0.16 + finaleGlow * 0.22));
+        wash.addColorStop(0.55, 'rgba(92, 14, 28, 0.12)');
+        wash.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = wash;
+        ctx.fillRect(0, 0, W, H);
+
+        // Arched Rainy Parlor Window (upper backdrop showing night sky + crescent moon)
+        const winCX = 540;
+        const winTop = 148;
+        const winBot = 825;
+        const winHW = 285;
+
+        ctx.save();
+        drawArchWindowPath(winCX, winTop, winBot, winHW);
+        ctx.clip();
+
+        // Deep midnight crimson-indigo sky outside
+        const skyG = ctx.createLinearGradient(0, winTop, 0, winBot);
+        skyG.addColorStop(0, '#0a0718');
+        skyG.addColorStop(0.45, '#220b24');
+        skyG.addColorStop(0.82, '#5a1328');
+        skyG.addColorStop(1, '#320b18');
+        ctx.fillStyle = skyG;
+        ctx.fillRect(winCX - winHW, winTop, winHW * 2, winBot - winTop);
+
+        // Stars twinkling deterministically
+        for (const s of STARS) {
+          const tw = 0.55 + 0.45 * Math.sin(t * s.speed + s.phase);
+          ctx.fillStyle = s.warm
+            ? `rgba(255, 224, 184, ${s.alpha * tw})`
+            : `rgba(220, 232, 255, ${s.alpha * tw})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Moon glow halo + true destination-out crescent moon
+        const moonX = 656;
+        const moonY = 326 + Math.sin(t * 0.25) * 4;
+        const mHalo = ctx.createRadialGradient(moonX - 8, moonY - 4, 24, moonX, moonY, 190);
+        mHalo.addColorStop(0, 'rgba(255, 226, 186, 0.34)');
+        mHalo.addColorStop(0.45, 'rgba(220, 128, 120, 0.12)');
+        mHalo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = mHalo;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 190, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(moonCanvas, moonX - MOON_SIZE / 2, moonY - MOON_SIZE / 2);
+
+        // Soft drifting multi-puff clouds across moonlit sky
+        for (const cl of CLOUDS) {
+          const cxCloud = ((cl.baseX + t * cl.speed) % 980) + 120;
+          drawCloudCluster(cl, cxCloud, 0.85);
+        }
+
+        // Raindrops sliding softly across exterior glass pane
+        ctx.lineCap = 'round';
+        for (const rd of RAIN_DROPS) {
+          const ry = 140 + ((rd.y0 - 140 + t * rd.speed) % 690);
+          const rx = rd.x + Math.sin(t * 0.8 + rd.y0) * 1.5;
+          ctx.strokeStyle = `rgba(255, 222, 218, ${rd.alpha})`;
+          ctx.lineWidth = rd.w;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx + rd.drift, ry + rd.len);
+          ctx.stroke();
+        }
+
+        // Diegetic AVS Mark #1 — frosted etched glass emblem in lower-left arched pane
+        ctx.save();
+        ctx.translate(winCX - 155, 622);
+        ctx.rotate(-0.04);
+        ctx.strokeStyle = 'rgba(255, 226, 212, 0.20)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-42, -24);
+        ctx.lineTo(42, -24);
+        ctx.moveTo(-42, 18);
+        ctx.lineTo(42, 18);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 232, 220, 0.24)';
+        ctx.font = `600 18px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('A  V  S', 0, -2);
+        ctx.restore();
+
+        // Subtle arched window glass mist gradient near bottom sill
+        const sillFog = ctx.createLinearGradient(0, 620, 0, winBot);
+        sillFog.addColorStop(0, 'rgba(34, 8, 16, 0)');
+        sillFog.addColorStop(1, 'rgba(42, 8, 16, 0.62)');
+        ctx.fillStyle = sillFog;
+        ctx.fillRect(winCX - winHW, 620, winHW * 2, winBot - 620);
+
+        ctx.restore(); // end window clip
+
+        // Ornate carved wooden arch frame & mullions
+        drawArchWindowPath(winCX, winTop, winBot, winHW);
+        ctx.strokeStyle = '#2d1115';
+        ctx.lineWidth = 22;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(214, 152, 92, 0.32)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Vertical & horizontal arched mullions
+        ctx.strokeStyle = '#260d12';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(winCX, winTop + 4);
+        ctx.lineTo(winCX, winBot);
+        ctx.moveTo(winCX - winHW, 455);
+        ctx.lineTo(winCX + winHW, 455);
+        ctx.moveTo(winCX - winHW, 660);
+        ctx.lineTo(winCX + winHW, 660);
+        ctx.stroke();
+
+        // Hanging Antique Brass Lamp & Volumetric Feathered Shafts
+        const lampX = 540;
+        const lampY = 232;
+        const lampSway = Math.sin(t * 1.15) * 0.042 + cheer2 * Math.sin(t * 6.5) * 0.015;
+        const shaftColor = mixRGB([255, 198, 128], [228, 92, 114], coolShift * 0.45);
+        drawFeatheredShaft(
+          lampX + Math.sin(lampSway) * 32,
+          lampY + 38,
+          lampSway * 0.85,
+          1220,
+          44,
+          430,
+          shaftColor,
+          0.19 + rmsBoost * 0.14 + finaleGlow * 0.16
+        );
+        // Secondary diagonal moonlight shaft from upper-right arched window
+        drawFeatheredShaft(
+          645, 315, 0.24, 1080, 32, 240, [255, 212, 200], 0.09 + finaleGlow * 0.10
+        );
+        drawBrassLamp(lampX, lampY, lampSway, rmsBoost, coolShift, 1.0);
+
+        // Soft warm mehfil bokeh orbs (pulsing gently on crowd cheer peaks!)
+        for (const bk of BOKEH) {
+          const pulse = 0.72 + 0.28 * Math.sin(t * bk.speed + bk.phase);
+          const bx = bk.x + Math.sin(t * 0.42 + bk.phase) * 14;
+          const by = bk.y + Math.cos(t * 0.36 + bk.phase) * 10;
+          const boost = 1.0 + cheer1 * 0.55 + cheer2 * 0.75 + finaleGlow * 0.9;
+          const g = ctx.createRadialGradient(bx, by, 4, bx, by, bk.r);
+          g.addColorStop(0, rgba(bk.hue, clamp(bk.alpha * pulse * boost, 0, 0.42)));
+          g.addColorStop(1, rgba(bk.hue, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(bx, by, bk.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Tall Minimalist AVS Poet standing behind the walnut parlor table holding the newsprint rose bouquet
+        drawPoetWithBouquet(540, 1045, 1.12, t, gazeLift, bouquetLift, breath, finaleGlow);
+
+        // Foreground Dark Walnut Parlor Table (y = 1150..1920)
+        const tableTopY = 1152;
+        const tblG = ctx.createLinearGradient(0, tableTopY, 0, H);
+        tblG.addColorStop(0, '#3a1418');
+        tblG.addColorStop(0.14, '#240b0e');
+        tblG.addColorStop(0.55, '#130508');
+        tblG.addColorStop(1, '#090204');
+        ctx.fillStyle = tblG;
+        ctx.fillRect(-120, tableTopY, W + 240, H - tableTopY + 120);
+
+        // Table bevel specular highlight rim
+        const bevel = ctx.createLinearGradient(0, tableTopY, W, tableTopY);
+        bevel.addColorStop(0, 'rgba(255, 174, 134, 0.05)');
+        bevel.addColorStop(0.5, 'rgba(255, 204, 152, 0.34)');
+        bevel.addColorStop(1, 'rgba(255, 174, 134, 0.05)');
+        ctx.strokeStyle = bevel;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(-100, tableTopY);
+        ctx.lineTo(W + 100, tableTopY);
+        ctx.stroke();
+
+        // Organic wood grain curves across table apron
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, tableTopY, W, 380);
+        ctx.clip();
+        for (const wg of WOOD_GRAINS) {
+          const gy = tableTopY + wg.yOff * 290;
+          ctx.strokeStyle = `rgba(116, 46, 38, ${wg.alpha})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let x = -40; x <= W + 40; x += 60) {
+            const yy = gy + Math.sin(x * wg.freq + wg.phase) * wg.amp;
+            if (x === -40) ctx.moveTo(x, yy);
+            else ctx.lineTo(x, yy);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Subtle warm teacup with curly bezier rising steam on left side of table
+        ctx.save();
+        ctx.translate(226, 1218);
+        ctx.fillStyle = '#361918';
+        ctx.beginPath();
+        ctx.ellipse(0, 8, 52, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d6c6b8';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 44, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const cupG = ctx.createLinearGradient(-30, -34, 30, -34);
+        cupG.addColorStop(0, '#a68d7d');
+        cupG.addColorStop(0.5, '#ede0d2');
+        cupG.addColorStop(1, '#786155');
+        ctx.fillStyle = cupG;
+        ctx.beginPath();
+        ctx.moveTo(-28, -32);
+        ctx.bezierCurveTo(-30, -4, -18, 4, 0, 4);
+        ctx.bezierCurveTo(18, 4, 30, -4, 28, -32);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#d6c3b2';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(27, -18, 10, -Math.PI * 0.45, Math.PI * 0.45);
+        ctx.stroke();
+        ctx.fillStyle = '#2d0c0e';
+        ctx.beginPath();
+        ctx.ellipse(0, -32, 27, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawSteamWisp(0, -38, 115, t, 1.3, 0.56);
+        ctx.restore();
+
+        // Warm resting brass candle holder on right side of table for depth
+        ctx.save();
+        ctx.translate(866, 1220);
+        const cAura = ctx.createRadialGradient(0, -82, 4, 0, -82, 115);
+        cAura.addColorStop(0, `rgba(255, 198, 108, ${0.42 + rmsBoost * 0.25})`);
+        cAura.addColorStop(1, 'rgba(255, 160, 72, 0)');
+        ctx.fillStyle = cAura;
+        ctx.beginPath();
+        ctx.arc(0, -82, 115, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#734b24';
+        ctx.beginPath();
+        ctx.ellipse(0, 6, 36, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e5d4be';
+        ctx.beginPath();
+        ctx.roundRect(-14, -64, 28, 70, 6);
+        ctx.fill();
+        // Animated candle flame flicker
+        const fTilt = Math.sin(t * 9.5) * 2.4;
+        ctx.fillStyle = '#fff2be';
+        ctx.beginPath();
+        ctx.moveTo(0, -68);
+        ctx.quadraticCurveTo(-9, -82, fTilt, -98 - Math.sin(t * 14) * 3);
+        ctx.quadraticCurveTo(9, -82, 0, -68);
+        ctx.fill();
+        ctx.restore();
+
+        // Hero Crystal Glass Cloche & Crimson Rose (cracks 8.85→13.5s, shatters @ 13.62s!)
+        drawGlassRoseCloche(540, 1252, 1.0, t, crackProg, shatterProg, rmsBoost);
+
+        // Explosive finale crystal glass shards & swirling velvet petals (@ 13.62s!)
+        if (t >= 13.62) {
+          const dt = t - 13.62;
+          const burstAlpha = 1 - smooth(clamp((t - 15.85) / 0.72, 0, 1));
+          // Luminous central shatter flare flash
+          const flash = Math.exp(-dt * 4.8);
+          if (flash > 0.02) {
+            const fg = ctx.createRadialGradient(540, 1072, 8, 540, 1072, 420);
+            fg.addColorStop(0, `rgba(255, 244, 224, ${0.72 * flash})`);
+            fg.addColorStop(0.35, `rgba(232, 68, 92, ${0.38 * flash})`);
+            fg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.arc(540, 1072, 420, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Delicate expanding shockwave shimmer ring on glass shatter
+          const ringR = 50 + easeOutCubic(clamp(dt / 1.15, 0, 1)) * 540;
+          const ringA = Math.exp(-dt * 2.4) * 0.42;
+          if (ringA > 0.015) {
+            ctx.strokeStyle = `rgba(255, 226, 200, ${ringA})`;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(540, 1072, ringR, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Slow-motion razor-sharp faceted crystal splinters
+          for (const sh of SHARDS) {
+            const slowT = easeOutQuint(clamp(dt / 2.9, 0, 1)) * 1.48 + dt * 0.26;
+            const sx = 540 + sh.ox + sh.vx * slowT;
+            const sy = 1075 + sh.oy + sh.vy * slowT + 0.5 * sh.grav * slowT * slowT * 0.34;
+            const srot = sh.rot0 + sh.rotSpd * slowT;
+            const glint = 0.5 + 0.5 * Math.sin(dt * 9.5 + sh.rot0);
+
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(srot);
+            ctx.globalAlpha = burstAlpha * (0.42 + glint * 0.56);
+            const sg = ctx.createLinearGradient(-sh.size * 0.4, -sh.size, sh.size * 0.5, sh.size);
+            sg.addColorStop(0, rgba([255, 252, 248], sh.sheen ? 0.62 : 0.32));
+            sg.addColorStop(0.55, rgba(sh.tint, 0.22));
+            sg.addColorStop(1, rgba([218, 92, 114], 0.14));
+            ctx.fillStyle = sg;
+            ctx.strokeStyle = rgba([255, 248, 240], 0.78);
+            ctx.lineWidth = 1.15;
+            ctx.beginPath();
+            ctx.moveTo(sh.pts[0][0] * sh.size, sh.pts[0][1] * sh.size);
+            for (let k = 1; k < sh.pts.length; k++) {
+              ctx.lineTo(sh.pts[k][0] * sh.size, sh.pts[k][1] * sh.size);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Swirling crimson rose petals erupting across the frame
+          for (const bp of BURST_PETALS) {
+            const u = easeOutCubic(clamp(dt / 2.6, 0, 1)) * 1.3 + dt * 0.35;
+            const px = 540 + bp.ox + bp.vx * u + Math.sin(dt * 2.4 + bp.phase) * bp.sway;
+            const py = 1068 + bp.oy + bp.vy * u + 85 * u * u * 0.32;
+            drawRosePetal(px, py, bp.scale, bp.rot0 + bp.rotSpd * dt, bp.dark, burstAlpha * 0.94);
+          }
+        }
+
+        // Ambient drifting crimson rose petals across the full frame
+        for (const p of PETALS) {
+          const speedBoost = 1.0 + finaleBurst * 0.45;
+          const py = ((p.y0 + t * p.vy * speedBoost + 120) % (H + 220)) - 110;
+          const px = p.x + Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
+          const rot = p.rot0 + t * p.rotSpd;
+          drawRosePetal(px, py, p.scale, rot, p.dark, 0.56);
+        }
+
+        // Ambient drifting warm dust motes (slow dramatically during knife-edge silence 11.5-13.5s)
+        const timeSlow = (t > 11.4 && t < 13.6) ? 0.32 : 1.0;
+        for (const d of DUST) {
+          const dx = (d.x + t * d.vx * timeSlow + W * 4) % W;
+          const dy = 120 + ((d.y - 120 + t * d.vy * timeSlow + 1500) % 1500);
+          const tw = 0.6 + 0.4 * Math.sin(t * 2.2 + d.phase);
+          const a = clamp(d.alpha * tw * (0.8 + rmsBoost * 0.65), 0, 0.85);
+          ctx.fillStyle = d.gold
+            ? `rgba(255, 224, 168, ${a})`
+            : `rgba(244, 166, 178, ${a * 0.82})`;
+          ctx.beginPath();
+          ctx.arc(dx, dy, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore(); // end camera transform
+
+        // Hesitating silhouetted hand (screen-space right entry, pauses millimetres from glass)
+        drawHesitatingHand(t);
+
+        // Edge crimson-obsidian cinematic vignette breathing gently toward the end
+        const endFade = smooth(clamp((t - 15.85) / 0.73, 0, 1));
+        const vig = ctx.createRadialGradient(W * 0.5, H * 0.46, 260, W * 0.5, H * 0.5, 1140);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(0.65, `rgba(18, 2, 6, ${0.28 + endFade * 0.25})`);
+        vig.addColorStop(1, `rgba(6, 0, 2, ${0.78 + endFade * 0.16})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+
+        // Crisp Roman Urdu captions synced tightly to Whisper + RMS boundaries (safe zone y=1400..1540)
+        drawCaptions(t);
+
+        // Quiet ending ember veil (no harsh cut to black)
+        if (endFade > 0.005) {
+          ctx.fillStyle = `rgba(10, 1, 4, ${endFade * 0.52})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+
+      // Deterministic hooks for Playwright / renderer
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+
+      // Render opening frame immediately
+      renderFrame(0);
+    })();
+  </script>
+</body>
+</html>
