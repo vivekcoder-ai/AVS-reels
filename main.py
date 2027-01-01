@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,26 +47,54 @@ def load_settings() -> dict[str, Any]:
         return json.load(f)
 
 
+def _added_timestamp(file_path: Path) -> float:
+    """Return Unix timestamp when `file_path` was first committed (falls back to mtime)."""
+    try:
+        rel = file_path.resolve().relative_to(BASE_DIR.resolve()).as_posix()
+        proc = subprocess.run(
+            ["git", "-C", str(BASE_DIR), "log", "--diff-filter=A", "--format=%ct", "-1", "--", rel],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        raw = (proc.stdout or "").strip().splitlines()
+        if proc.returncode == 0 and raw:
+            return float(raw[0].strip())
+    except Exception:
+        pass
+    try:
+        return float(file_path.stat().st_mtime)
+    except OSError:
+        return float("inf")
+
+
 def find_next_pair(
     audio_dir: Path,
     scenes_dir: Path,
     tracker_path: Path,
     reprocess: bool = False,
 ) -> tuple[Path, Path] | None:
-    """Find the next unprocessed `audio_bank/<name>.mp3|.wav` with matching `scenes/<name>.html`."""
+    """Find the oldest unprocessed `audio_bank/<name>.mp3|.wav` with matching `scenes/<name>.html` (FIFO)."""
     if not audio_dir.exists() or not scenes_dir.exists():
         return None
     processed = set() if reprocess else set(load_processed_log(tracker_path).get("processed", {}).keys())
 
-    for audio_path in sorted(audio_dir.iterdir()):
+    ready: list[tuple[float, str, Path, Path]] = []
+    for audio_path in audio_dir.iterdir():
         if not audio_path.is_file() or audio_path.suffix.lower() not in AUDIO_EXTENSIONS:
             continue
         if audio_path.name in processed:
             continue
         html_path = scenes_dir / f"{audio_path.stem}.html"
         if html_path.exists() and html_path.is_file():
-            return audio_path, html_path
-    return None
+            ready.append((_added_timestamp(audio_path), audio_path.name, audio_path, html_path))
+
+    if not ready:
+        return None
+    ready.sort(key=lambda item: (item[0], item[1]))
+    _, _, chosen_audio, chosen_html = ready[0]
+    return chosen_audio, chosen_html
 
 
 def save_preview_markdown(
