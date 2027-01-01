@@ -55,6 +55,7 @@ COPYRIGHT_BLOCK_TERMS = (
     "full song",
     "lyrical video",
     "movie scene",
+    "mere rashke qamar",
 )
 
 # Keep results strictly inside @avs_alfaaz's deep poetic/emotional mood (skip meme/comedy/greeting spam).
@@ -85,6 +86,19 @@ OFF_NICHE_BLOCK_TERMS = (
     "learning",
     "😂",
     "🤣",
+    "aati hu",
+    "aati hoon",
+    "karti hu",
+    "karti hoon",
+    "jaati hu",
+    "roti hu",
+    "girl voice",
+    "female voice",
+    "ladki",
+    "arishfa",
+    "mahi shayari",
+    "#subscribe",
+    "thor end of era",
 )
 SWIPE_COLUMNS = [
     "analyzed_at_utc",
@@ -251,7 +265,9 @@ def list_unused_shorts(
             url = str(row.get("url", "")).strip()
             if not sid or not url or sid in used_ids:
                 continue
-            if _is_copyright_risky(str(row.get("title_or_file", "")), str(row.get("channel_or_creator", ""))):
+            title_str = str(row.get("title_or_file", ""))
+            chan_str = str(row.get("channel_or_creator", ""))
+            if _is_copyright_risky(title_str, chan_str) or _is_off_niche(title_str, chan_str):
                 continue
             try:
                 dur = int(float(row.get("duration_sec") or 0))
