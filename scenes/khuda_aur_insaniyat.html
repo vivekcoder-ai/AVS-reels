@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Khuda Aur Insaniyat — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #03040a; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #03040a;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // AVS SCENE — khuda_aur_insaniyat.mp3 (Exact Duration: 17.7182s)
+      // Dual-World Living Horizon:
+      //   Left  (0..540px): Crimson-amber sunset ocean & Sanskrit chant
+      //   Right (540..1080px): Velvet crescent night & Sufi Maula vocal
+      // Zero external CDNs. 100% deterministic window.renderFrame(t).
+      // Timeline synced to actual audio & RMS energy peaks:
+      //   0.00 -  2.15s | Left: Om               | Right: ~~
+      //   2.15 -  3.65s | Left: Mangalam         | Right: Maula
+      //   3.65 -  5.95s | Left: Bhagwan Vishnu   | Right: Maula
+      //   5.95 -  8.65s | Left: Bhagwan Vishnu   | Right: ~~
+      //   8.65 - 10.20s | Left: Mangalam         | Right: ~~
+      //  10.20 - 11.75s | Left: Garud Dhwaj      | Right: ~~
+      //  11.75 - 14.95s | Left: ~~               | Right: Mere Maula
+      //  14.95 - 17.718s| Left: Om (unity)       | Right: Mere Maula (unity)
+      // ============================================================
+      const W = 1080, H = 1920, MID = 540, HORIZON = 1085;
+      const DURATION = 17.7182;
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+      const SANS = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
+      const fadeEnv = (t, s, e, fin = 0.24, fout = 0.24) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const rng = mulberry32(20270101);
+
+      const STARS = Array.from({ length: 110 }, () => ({
+        x: MID + 24 + rng() * (MID - 44),
+        y: 65 + rng() * (HORIZON - 110),
+        r: 0.7 + rng() * 1.9,
+        phase: rng() * Math.PI * 2,
+        speed: 1.1 + rng() * 2.4,
+        alpha: 0.32 + rng() * 0.65,
+      }));
+
+      const DUST_PARTICLES = Array.from({ length: 44 }, () => ({
+        side: rng() < 0.5 ? 0 : 1,
+        x: rng() * MID,
+        y: 260 + rng() * 1100,
+        r: 1.1 + rng() * 2.4,
+        phase: rng() * Math.PI * 2,
+        vx: (rng() - 0.5) * 14,
+        vy: -8 - rng() * 18,
+      }));
+
+      const WAVE_ROWS = Array.from({ length: 34 }, (_, i) => {
+        const depth = i / 33;
+        return {
+          y: HORIZON + 8 + Math.pow(depth, 1.38) * (H - HORIZON - 18),
+          depth,
+          amp: 1.4 + depth * 6.5,
+          freq: 0.018 - depth * 0.009,
+          speed: 0.9 + rng() * 1.3,
+          phase: rng() * Math.PI * 2,
+        };
+      });
+
+      const SUN_GLINTS = Array.from({ length: 65 }, (_, i) => {
+        const d = i / 64;
+        return {
+          y: HORIZON + 12 + Math.pow(d, 1.3) * 760,
+          depth: d,
+          spread: 26 + d * 175,
+          w: 14 + d * 56,
+          h: 1.6 + d * 3.4,
+          phase: rng() * Math.PI * 2,
+          speed: 1.6 + rng() * 2.5,
+          offset: (rng() - 0.5) * 2,
+        };
+      });
+
+      const MOON_GLINTS = Array.from({ length: 42 }, (_, i) => {
+        const d = i / 41;
+        return {
+          y: HORIZON + 16 + Math.pow(d, 1.32) * 700,
+          depth: d,
+          spread: 14 + d * 95,
+          w: 10 + d * 38,
+          h: 1.3 + d * 2.5,
+          phase: rng() * Math.PI * 2,
+          speed: 1.2 + rng() * 2.0,
+          offset: (rng() - 0.5) * 2,
+        };
+      });
+
+      // Offscreen canvas for true transparent crescent cutout (zero background occlusion, 320x320 avoids halo edge clipping)
+      const moonCanvas = document.createElement('canvas');
+      moonCanvas.width = 320;
+      moonCanvas.height = 320;
+      const mCtx = moonCanvas.getContext('2d');
+
+      function prepareMoonSprite(glowIntensity) {
+        mCtx.clearRect(0, 0, 320, 320);
+        const cx = 160, cy = 160, r = 64;
+
+        // Soft outer moonlight halo
+        const halo = mCtx.createRadialGradient(cx + 10, cy, r * 0.55, cx + 10, cy, r * 2.15);
+        halo.addColorStop(0, `rgba(255, 242, 212, ${0.26 * glowIntensity})`);
+        halo.addColorStop(0.5, `rgba(218, 226, 255, ${0.09 * glowIntensity})`);
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        mCtx.fillStyle = halo;
+        mCtx.beginPath();
+        mCtx.arc(cx + 10, cy, r * 2.15, 0, Math.PI * 2);
+        mCtx.fill();
+
+        // Crisp illuminated disc + offscreen destination-out bite for sharp crescent
+        const disc = document.createElement('canvas');
+        disc.width = 320;
+        disc.height = 320;
+        const dCtx = disc.getContext('2d');
+
+        const mg = dCtx.createRadialGradient(cx + 18, cy - 8, 6, cx, cy, r);
+        mg.addColorStop(0, '#fff9eb');
+        mg.addColorStop(0.65, '#f4ddb4');
+        mg.addColorStop(1, '#d9b980');
+        dCtx.fillStyle = mg;
+        dCtx.beginPath();
+        dCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        dCtx.fill();
+
+        dCtx.globalCompositeOperation = 'destination-out';
+        dCtx.beginPath();
+        dCtx.arc(cx - 21, cy - 10, r * 0.89, 0, Math.PI * 2);
+        dCtx.fill();
+        dCtx.globalCompositeOperation = 'source-over';
+
+        mCtx.save();
+        mCtx.globalAlpha = clamp(glowIntensity, 0.14, 1);
+        mCtx.drawImage(disc, 0, 0);
+        mCtx.restore();
+      }
+
+      // Compute smooth call-and-response energies for Left (Sanskrit) vs Right (Sufi)
+      function getEnergyCurves(t) {
+        const leftPulse =
+          fadeEnv(t, 0.0, 2.25, 0.25, 0.35) * 0.92 +
+          fadeEnv(t, 2.25, 6.10, 0.30, 0.35) * 0.85 +
+          fadeEnv(t, 6.10, 11.75, 0.28, 0.38) * 1.0 +
+          fadeEnv(t, 14.95, 17.7182, 0.40, 0.45) * 0.96;
+
+        const rightPulse =
+          fadeEnv(t, 2.15, 5.95, 0.32, 0.35) * 0.78 +
+          fadeEnv(t, 11.75, 17.7182, 0.38, 0.45) * 1.0;
+
+        // Veil over moon fades cleanly out when Right vocal rises
+        const moonReveal = clamp(0.18 + 0.82 * clamp(rightPulse, 0, 1), 0.18, 1.0);
+        const sunGlow = clamp(0.72 + 0.28 * clamp(leftPulse, 0, 1), 0.72, 1.0);
+        const unity = fadeEnv(t, 14.85, 17.7182, 0.55, 0.40);
+        return { leftPulse: clamp(leftPulse, 0.25, 1), rightPulse: clamp(rightPulse, 0.18, 1), moonReveal, sunGlow, unity };
+      }
+
+      // Pure Canvas vector Om glyph badge (100% OS-font independent, crisp on Ubuntu Linux)
+      function drawVectorOmGlyph(cx, cy, scale, alpha) {
+        if (alpha <= 0.02) return;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#ffeed6';
+        ctx.fillStyle = '#ffeed6';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 4.2;
+        ctx.shadowColor = 'rgba(255, 198, 142, 0.65)';
+        ctx.shadowBlur = 16;
+
+        // Upper curve of "3"
+        ctx.beginPath();
+        ctx.moveTo(-22, -16);
+        ctx.bezierCurveTo(-8, -32, 10, -24, 6, -8);
+        ctx.bezierCurveTo(3, -1, -8, 1, -13, 1);
+        ctx.stroke();
+
+        // Lower fuller belly of "3"
+        ctx.beginPath();
+        ctx.moveTo(-11, 1);
+        ctx.bezierCurveTo(10, 2, 14, 24, -6, 26);
+        ctx.bezierCurveTo(-20, 26, -26, 15, -24, 7);
+        ctx.stroke();
+
+        // Right sweeping tail
+        ctx.beginPath();
+        ctx.moveTo(4, 5);
+        ctx.bezierCurveTo(14, -4, 30, 0, 29, 14);
+        ctx.bezierCurveTo(28, 25, 17, 29, 11, 22);
+        ctx.stroke();
+
+        // Chandrabindu crescent & Bindu dot above
+        ctx.beginPath();
+        ctx.lineWidth = 3.5;
+        ctx.arc(4, -27, 13, 0.28 * Math.PI, 0.72 * Math.PI, false);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(4, -30, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Draw Left Half (0..MID): Twilight Crimson-Amber Sunset + Rippling Ocean
+      function drawLeftWorld(t, sunGlow) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, MID + 12, H);
+        ctx.clip();
+
+        // Twilight dusk gradient sky
+        const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
+        sky.addColorStop(0.0, '#1e1522');
+        sky.addColorStop(0.32, '#4a2936');
+        sky.addColorStop(0.68, '#8c4445');
+        sky.addColorStop(0.92, '#c86c4d');
+        sky.addColorStop(1.0, '#e38f5e');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, MID + 12, HORIZON + 4);
+
+        const sx = 270;
+        const sy = HORIZON - 2 + Math.sin(t * 0.28) * 3;
+
+        // Atmospheric solar bloom
+        const halo = ctx.createRadialGradient(sx, sy, 48, sx, sy, 390);
+        halo.addColorStop(0, `rgba(255, 134, 72, ${0.46 * sunGlow})`);
+        halo.addColorStop(0.4, `rgba(220, 88, 68, ${0.22 * sunGlow})`);
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(0, 480, MID + 12, HORIZON - 480);
+
+        // Organic multi-lobe twilight dusk clouds catching warm crimson rim light
+        const cloudBands = [
+          { baseX: 110, y: 655, speed: 6.5, scale: 1.05, alpha: 0.22 },
+          { baseX: 340, y: 745, speed: 8.8, scale: 0.92, alpha: 0.26 },
+          { baseX: 210, y: 838, speed: 5.2, scale: 1.15, alpha: 0.20 },
+        ];
+        for (const cb of cloudBands) {
+          const cx = ((cb.baseX + t * cb.speed) % (MID + 320)) - 160;
+          const lobes = [
+            { dx: -68, dy: 4, rx: 115, ry: 22 },
+            { dx: 0, dy: -6, rx: 145, ry: 28 },
+            { dx: 76, dy: 5, rx: 105, ry: 20 },
+          ];
+          for (const lb of lobes) {
+            const cg = ctx.createRadialGradient(cx + lb.dx, cb.y + lb.dy, 6, cx + lb.dx, cb.y + lb.dy, lb.rx * cb.scale);
+            cg.addColorStop(0, `rgba(48, 22, 32, ${cb.alpha})`);
+            cg.addColorStop(0.65, `rgba(74, 34, 42, ${cb.alpha * 0.52})`);
+            cg.addColorStop(1, 'rgba(48, 22, 32, 0)');
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.ellipse(cx + lb.dx, cb.y + lb.dy, lb.rx * cb.scale, lb.ry * cb.scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Hero setting sun (above horizon only)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, MID + 12, HORIZON);
+        ctx.clip();
+        const sunGrad = ctx.createRadialGradient(sx, sy - 38, 12, sx, sy - 10, 96);
+        sunGrad.addColorStop(0, '#fff2b8');
+        sunGrad.addColorStop(0.28, '#ff9d47');
+        sunGrad.addColorStop(0.75, '#f24b30');
+        sunGrad.addColorStop(1, '#c92329');
+        ctx.fillStyle = sunGrad;
+        ctx.shadowColor = 'rgba(255, 86, 48, 0.72)';
+        ctx.shadowBlur = 42 * sunGlow;
+        ctx.beginPath();
+        ctx.arc(sx, sy + 14, 92, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Ocean surface gradient
+        const sea = ctx.createLinearGradient(0, HORIZON, 0, H);
+        sea.addColorStop(0.0, '#4d2b32');
+        sea.addColorStop(0.18, '#281f2d');
+        sea.addColorStop(0.55, '#191823');
+        sea.addColorStop(1.0, '#0a0b12');
+        ctx.fillStyle = sea;
+        ctx.fillRect(0, HORIZON, MID + 12, H - HORIZON);
+
+        // Warm sun-column sheen beneath sun
+        const colGrad = ctx.createRadialGradient(sx, HORIZON + 8, 18, sx, HORIZON + 290, 280);
+        colGrad.addColorStop(0, `rgba(255, 132, 68, ${0.38 * sunGlow})`);
+        colGrad.addColorStop(0.45, `rgba(210, 84, 58, ${0.14 * sunGlow})`);
+        colGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = colGrad;
+        ctx.fillRect(0, HORIZON, MID + 12, H - HORIZON);
+
+        // Undulating wave ribbons
+        for (const w of WAVE_ROWS) {
+          ctx.beginPath();
+          const baseAlpha = 0.16 + w.depth * 0.24;
+          ctx.strokeStyle = `rgba(18, 16, 26, ${baseAlpha})`;
+          ctx.lineWidth = 1.6 + w.depth * 5.2;
+          for (let x = 0; x <= MID + 16; x += 24) {
+            const dy =
+              Math.sin(x * w.freq + t * w.speed + w.phase) * w.amp +
+              Math.cos(x * w.freq * 1.9 - t * w.speed * 0.7) * (w.amp * 0.45);
+            if (x === 0) ctx.moveTo(x, w.y + dy);
+            else ctx.lineTo(x, w.y + dy);
+          }
+          ctx.stroke();
+
+          // Subtle twilight highlight edge on foreground crests
+          if (w.depth > 0.35) {
+            ctx.beginPath();
+            ctx.strokeStyle = `rgba(212, 138, 118, ${0.06 + w.depth * 0.07})`;
+            ctx.lineWidth = 1.1;
+            for (let x = 0; x <= MID + 16; x += 28) {
+              const dy = Math.sin(x * w.freq + t * w.speed + w.phase) * w.amp - 1.5;
+              if (x === 0) ctx.moveTo(x, w.y + dy);
+              else ctx.lineTo(x, w.y + dy);
+            }
+            ctx.stroke();
+          }
+        }
+
+        // Specular molten-gold solar reflections on ocean
+        for (const g of SUN_GLINTS) {
+          const shimmer = 0.45 + 0.55 * Math.sin(t * g.speed + g.phase);
+          const gx = sx + g.offset * g.spread + Math.sin(t * 1.4 + g.phase) * (8 + g.depth * 14);
+          const gw = g.w * (0.65 + 0.45 * shimmer);
+          ctx.fillStyle = `rgba(255, ${Math.round(145 + 65 * (1 - g.depth))}, 84, ${shimmer * (0.55 - g.depth * 0.36) * sunGlow})`;
+          ctx.beginPath();
+          ctx.ellipse(gx, g.y, gw * 0.5, g.h, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Diegetic Mark #1: Small floating brass temple lantern buoy on left sea with etched "A V S"
+        const bx = 118 + Math.sin(t * 0.65) * 4;
+        const by = 1298 + Math.sin(t * 1.35) * 5;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(Math.sin(t * 1.1) * 0.045);
+        ctx.fillStyle = '#1c131b';
+        ctx.beginPath();
+        ctx.ellipse(0, 14, 24, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Warm brass lantern dome
+        const lg = ctx.createRadialGradient(0, -4, 2, 0, -4, 18);
+        lg.addColorStop(0, '#ffe3a3');
+        lg.addColorStop(0.55, '#d17b3e');
+        lg.addColorStop(1, 'rgba(209, 123, 62, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(0, -4, 18, 0, Math.PI * 2);
+        ctx.fill();
+        // Tiny water-glint collar mark
+        ctx.fillStyle = 'rgba(255, 224, 178, 0.24)';
+        ctx.font = `600 9px ${SANS}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('A V S', 0, 16);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // Draw Right Half (MID..W): Deep Velvet Sufi Night + Crescent & Star
+      function drawRightWorld(t, moonReveal) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(MID - 12, 0, MID + 12, H);
+        ctx.clip();
+
+        // Deep obsidian indigo night gradient
+        const night = ctx.createLinearGradient(0, 0, 0, HORIZON);
+        night.addColorStop(0.0, '#010207');
+        night.addColorStop(0.55, '#040711');
+        night.addColorStop(1.0, '#091020');
+        ctx.fillStyle = night;
+        ctx.fillRect(MID - 12, 0, MID + 12, HORIZON + 4);
+
+        // Twinkling deterministic starfield
+        for (const st of STARS) {
+          const tw = 0.55 + 0.45 * Math.sin(t * st.speed + st.phase);
+          ctx.fillStyle = `rgba(224, 234, 255, ${st.alpha * tw})`;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const mx = 805;
+        const my = 945 + Math.cos(t * 0.26) * 3;
+
+        // Atmospheric moon aura in sky
+        const moonAura = ctx.createRadialGradient(mx, my, 20, mx, my, 320);
+        moonAura.addColorStop(0, `rgba(182, 202, 245, ${0.14 * moonReveal})`);
+        moonAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = moonAura;
+        ctx.fillRect(MID - 12, 560, MID + 12, HORIZON - 560);
+
+        // Crescent moon offscreen sprite (transparent inside crescent hollow!)
+        prepareMoonSprite(moonReveal);
+        ctx.drawImage(moonCanvas, mx - 160, my - 160);
+
+        // Companion star (Venus alongside crescent, pulses with moonReveal)
+        const sx = 892, sy = 936;
+        const starAlpha = clamp(0.28 + 0.72 * moonReveal, 0.28, 1);
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 248, 228, ${starAlpha})`;
+        ctx.shadowColor = 'rgba(255, 242, 206, 0.9)';
+        ctx.shadowBlur = 14 * moonReveal;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.8 + 1.1 * moonReveal, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Subtle veiling night clouds that soften & part when Maula sings
+        const veilAlpha = (1 - moonReveal) * 0.72;
+        if (veilAlpha > 0.04) {
+          for (let k = 0; k < 3; k++) {
+            const vx = mx - 60 + k * 55 + Math.sin(t * 0.35 + k) * 28;
+            const vy = my - 14 + (k - 1) * 26;
+            const vg = ctx.createRadialGradient(vx, vy, 12, vx, vy, 130);
+            vg.addColorStop(0, `rgba(5, 8, 16, ${veilAlpha})`);
+            vg.addColorStop(1, 'rgba(5, 8, 16, 0)');
+            ctx.fillStyle = vg;
+            ctx.beginPath();
+            ctx.ellipse(vx, vy, 135, 52, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Midnight quiet water below horizon
+        const darkSea = ctx.createLinearGradient(0, HORIZON, 0, H);
+        darkSea.addColorStop(0.0, '#0a1222');
+        darkSea.addColorStop(0.35, '#060a14');
+        darkSea.addColorStop(1.0, '#020308');
+        ctx.fillStyle = darkSea;
+        ctx.fillRect(MID - 12, HORIZON, MID + 12, H - HORIZON);
+
+        // Subtle calm night ripples & silver moonlight trail
+        for (let i = 0; i < WAVE_ROWS.length; i += 2) {
+          const w = WAVE_ROWS[i];
+          ctx.beginPath();
+          ctx.strokeStyle = `rgba(18, 28, 48, ${0.18 + w.depth * 0.22})`;
+          ctx.lineWidth = 1.4 + w.depth * 3.8;
+          for (let x = MID - 12; x <= W; x += 26) {
+            const dy = Math.sin(x * w.freq * 0.9 - t * w.speed * 0.75 + w.phase) * (w.amp * 0.72);
+            if (x === MID - 12) ctx.moveTo(x, w.y + dy);
+            else ctx.lineTo(x, w.y + dy);
+          }
+          ctx.stroke();
+        }
+
+        for (const g of MOON_GLINTS) {
+          const shimmer = 0.4 + 0.6 * Math.sin(t * g.speed + g.phase);
+          const gx = mx + g.offset * g.spread + Math.sin(t * 1.1 + g.phase) * (5 + g.depth * 10);
+          ctx.fillStyle = `rgba(218, 228, 255, ${shimmer * (0.28 - g.depth * 0.18) * moonReveal})`;
+          ctx.beginPath();
+          ctx.ellipse(gx, g.y, g.w * 0.48, g.h, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Diegetic Mark #2: Quiet basalt sea-rock silhouette bottom-right with subtle etched "AVS" seal
+        ctx.save();
+        ctx.fillStyle = '#04060d';
+        ctx.beginPath();
+        ctx.moveTo(860, HORIZON + 22);
+        ctx.quadraticCurveTo(918, HORIZON - 16, 978, HORIZON + 6);
+        ctx.lineTo(1080, HORIZON + 24);
+        ctx.lineTo(1080, HORIZON + 45);
+        ctx.lineTo(845, HORIZON + 38);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(210, 222, 245, 0.18)';
+        ctx.font = `600 9px ${SANS}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('AVS', 944, HORIZON + 18);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // Soft atmospheric blend seam between Twilight Ocean & Midnight Moon
+      function drawSplitSeam(unity) {
+        const seamGrad = ctx.createLinearGradient(MID - 22, 0, MID + 22, 0);
+        seamGrad.addColorStop(0, 'rgba(20, 12, 20, 0)');
+        seamGrad.addColorStop(0.5, 'rgba(6, 7, 14, 0.55)');
+        seamGrad.addColorStop(1, 'rgba(6, 8, 18, 0)');
+        ctx.fillStyle = seamGrad;
+        ctx.fillRect(MID - 22, 0, 44, H);
+
+        // Ultra-fine luminous divider thread (warms into gold as both sides unite)
+        const threadGrad = ctx.createLinearGradient(0, 260, 0, 1620);
+        const alpha = 0.16 + 0.24 * unity;
+        threadGrad.addColorStop(0, 'rgba(244, 214, 172, 0)');
+        threadGrad.addColorStop(0.25, `rgba(244, 214, 172, ${alpha})`);
+        threadGrad.addColorStop(0.75, `rgba(244, 214, 172, ${alpha})`);
+        threadGrad.addColorStop(1, 'rgba(244, 214, 172, 0)');
+        ctx.strokeStyle = threadGrad;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(MID, 260);
+        ctx.lineTo(MID, 1620);
+        ctx.stroke();
+      }
+
+      // Floating atmospheric motes across both halves
+      function drawFloatingMotes(t) {
+        for (const p of DUST_PARTICLES) {
+          const driftY = ((p.y + t * p.vy) % 1080 + 1080) % 1080 + 260;
+          const driftX = p.side * MID + ((p.x + t * p.vx + Math.sin(t * 0.9 + p.phase) * 14 + MID) % MID);
+          const a = 0.12 + 0.16 * (0.5 + 0.5 * Math.sin(t * 1.5 + p.phase));
+          ctx.fillStyle = p.side === 0 ? `rgba(255, 206, 164, ${a})` : `rgba(208, 224, 255, ${a})`;
+          ctx.beginPath();
+          ctx.arc(driftX, driftY, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Synchronized Left Mantra & Right Sufi Vocal Texts (Safe Zone: y = 460..540)
+      function drawSyncedChants(t, unity) {
+        const stages = [
+          { s: 0.0, e: 2.15, left: 'Om', leftOm: true, leftRest: false, right: '~ ~', rightRest: true },
+          { s: 2.15, e: 3.65, left: 'Mangalam', leftOm: false, leftRest: false, right: 'Maula', rightRest: false },
+          { s: 3.65, e: 5.95, left: 'Bhagwan Vishnu', leftOm: false, leftRest: false, right: 'Maula', rightRest: false },
+          { s: 5.95, e: 8.65, left: 'Bhagwan Vishnu', leftOm: false, leftRest: false, right: '~ ~', rightRest: true },
+          { s: 8.65, e: 10.20, left: 'Mangalam', leftOm: false, leftRest: false, right: '~ ~', rightRest: true },
+          { s: 10.20, e: 11.75, left: 'Garud Dhwaj', leftOm: false, leftRest: false, right: '~ ~', rightRest: true },
+          { s: 11.75, e: 14.95, left: '~ ~', leftOm: false, leftRest: true, right: 'Mere Maula', rightRest: false },
+          { s: 14.95, e: 17.7182, left: 'Om', leftOm: true, leftRest: false, right: 'Mere Maula', rightRest: false },
+        ];
+
+        for (const st of stages) {
+          const env = fadeEnv(t, st.s, st.e, 0.22, 0.22);
+          if (env <= 0.01) continue;
+
+          // Left half text / Om emblem
+          ctx.save();
+          if (st.leftOm) {
+            drawVectorOmGlyph(270, 472, 1.05 + 0.04 * env, env * 0.96);
+            ctx.fillStyle = `rgba(255, 232, 200, ${env * 0.85})`;
+            ctx.font = `italic 28px ${SERIF}`;
+            ctx.textAlign = 'center';
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+            ctx.shadowBlur = 10;
+            ctx.fillText('Om', 270, 538);
+          } else {
+            ctx.fillStyle = st.leftRest
+              ? `rgba(255, 224, 198, ${env * 0.42})`
+              : `rgba(255, 240, 220, ${env * 0.96})`;
+            ctx.font = `${st.leftRest ? 'italic 34px' : '500 38px'} ${SERIF}`;
+            ctx.textAlign = 'center';
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+            ctx.shadowBlur = 14;
+            ctx.fillText(st.left, 270, 502 - (1 - env) * 6);
+          }
+          ctx.restore();
+
+          // Right half text
+          ctx.save();
+          ctx.fillStyle = st.rightRest
+            ? `rgba(210, 224, 250, ${env * 0.42})`
+            : `rgba(244, 248, 255, ${env * 0.97})`;
+          ctx.font = `${st.rightRest ? 'italic 34px' : '500 40px'} ${SERIF}`;
+          ctx.textAlign = 'center';
+          ctx.shadowColor = st.rightRest ? 'rgba(0, 0, 0, 0.5)' : 'rgba(186, 212, 255, 0.45)';
+          ctx.shadowBlur = st.rightRest ? 8 : 18;
+          ctx.fillText(st.right, 810, 502 - (1 - env) * 6);
+
+          if (!st.rightRest) {
+            ctx.fillStyle = `rgba(248, 224, 168, ${env * (0.45 + 0.35 * unity)})`;
+            ctx.beginPath();
+            ctx.arc(810, 450, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      // Bottom Humanity Poetic Anchor (Strictly inside IG Reels Safe Zone: y = 1485..1560)
+      function drawBottomQuote(t, unity) {
+        const qAlpha = smooth(t / 1.1) * (1 - 0.15 * smooth((t - (DURATION - 0.7)) / 0.7));
+        ctx.save();
+        // Soft atmospheric scrim behind text for crisp phone contrast
+        const scrim = ctx.createRadialGradient(MID, 1522, 30, MID, 1522, 460);
+        scrim.addColorStop(0, `rgba(4, 6, 14, ${0.58 * qAlpha})`);
+        scrim.addColorStop(1, 'rgba(4, 6, 14, 0)');
+        ctx.fillStyle = scrim;
+        ctx.fillRect(100, 1425, 880, 195);
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(246, 242, 234, ${0.95 * qAlpha})`;
+        ctx.font = `italic 34px ${SERIF}`;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+        ctx.shadowBlur = 14;
+        ctx.fillText('If God had a religion,', MID, 1502);
+        ctx.fillStyle = `rgba(255, ${Math.round(234 + 14 * unity)}, ${Math.round(202 + 24 * unity)}, ${0.96 * qAlpha})`;
+        ctx.fillText('perhaps it would simply be humanity..', MID, 1548);
+        ctx.restore();
+      }
+
+      function renderFrame(t) {
+        const time = clamp(Number(t) || 0, 0, DURATION);
+        ctx.clearRect(0, 0, W, H);
+
+        const { moonReveal, sunGlow, unity } = getEnergyCurves(time);
+        drawLeftWorld(time, sunGlow);
+        drawRightWorld(time, moonReveal);
+        drawSplitSeam(unity);
+        drawFloatingMotes(time);
+        drawSyncedChants(time, unity);
+        drawBottomQuote(time, unity);
+      }
+
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+
+      renderFrame(0);
+    })();
+  </script>
+</body>
+</html>
