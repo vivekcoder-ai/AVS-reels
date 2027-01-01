@@ -32,6 +32,8 @@ import re
 import smtplib
 import ssl
 import sys
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -301,12 +303,129 @@ def send_health_alert_email(report: dict[str, Any], force: bool = False) -> bool
     return True
 
 
+def _post_telegram(text_html: str) -> bool:
+    """Send an HTML message via Telegram Bot API without ever logging credentials."""
+    _load_env()
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not (token and chat_id):
+        print("[AVS][Health] Telegram credentials missing — skipping Telegram message.")
+        return False
+
+    payload = json.dumps(
+        {
+            "chat_id": chat_id,
+            "text": text_html[:4090],
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        },
+        ensure_ascii=False,
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            if resp.status == 200:
+                print("[AVS][Health] Telegram notification sent.")
+                return True
+    except Exception as exc:
+        # Avoid printing URL/token in exception strings
+        print(f"[AVS][Health] Telegram send warning: {type(exc).__name__}")
+    return False
+
+
+def send_health_alert_telegram(report: dict[str, Any], force: bool = False) -> bool:
+    """Send a concise HTML health alert to Telegram (respects 6h cooldown unless `force=True`)."""
+    if not force:
+        last_raw = str(report.get("last_tg_alert_utc", "")).strip()
+        if last_raw:
+            try:
+                last_dt = datetime.fromisoformat(last_raw.replace("Z", "+00:00"))
+                if datetime.now(timezone.utc) - last_dt < timedelta(hours=ALERT_COOLDOWN_HOURS):
+                    print("[AVS][Health] Telegram cooldown active (<6h) — skipping duplicate.")
+                    return False
+            except ValueError:
+                pass
+
+    overall = str(report.get("overall", "ok")).upper()
+    icon = "🚨" if overall == "ERROR" else ("⚠️" if overall == "WARN" else "✅")
+    lines = [
+        f"{icon} <b>AVS Health Watchman — {html.escape(overall)}</b>",
+        "",
+    ]
+    for c in report.get("checks", []):
+        st = c["status"].upper()
+        badge = "✅" if st == "OK" else ("⚠️" if st == "WARN" else "❌")
+        lines.append(f"{badge} <b>{html.escape(c['name'])}:</b> {html.escape(c['detail'])}")
+
+    if _post_telegram("\n".join(lines)):
+        report["last_tg_alert_utc"] = datetime.now(timezone.utc).isoformat()
+        STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        STATE_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        return True
+    return False
+
+
+def send_telegram_run_summary(report: dict[str, Any]) -> bool:
+    """Send a clean post-publish summary + queue count to Telegram when a cloud reel finishes."""
+    job_status = os.getenv("JOB_STATUS", "").strip().lower()
+    if job_status == "failure":
+        return False
+
+    video_env = os.getenv("VIDEO_PATH", "").strip()
+    release_url = os.getenv("RELEASE_URL", "").strip()
+    preview_path = BASE_DIR / "output" / "daily_preview.json"
+
+    mp4_path = Path(video_env) if video_env else None
+    if mp4_path and not mp4_path.is_absolute():
+        mp4_path = BASE_DIR / mp4_path
+    if not (mp4_path and mp4_path.exists()):
+        mp4s = sorted((BASE_DIR / "output").glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
+        mp4_path = mp4s[0] if mp4s else None
+    if not (mp4_path and mp4_path.exists()):
+        return False
+
+    size_mb = mp4_path.stat().st_size / (1024 * 1024)
+    title = mp4_path.stem
+    cap_preview = ""
+    if preview_path.exists():
+        try:
+            data = json.loads(preview_path.read_text(encoding="utf-8"))
+            scripts = data.get("scripts") or []
+            if scripts:
+                s0 = scripts[0]
+                title = str(s0.get("title") or title).strip()
+                cap_preview = str(s0.get("caption") or "").strip().splitlines()[0][:140]
+        except Exception:
+            pass
+
+    q_detail = next((c["detail"] for c in report.get("checks", []) if c["name"] == "Queue Buffer"), "unknown")
+    lines = [
+        f"✅ <b>AVS Reel Published</b>",
+        f"🎬 <b>Title:</b> {html.escape(title)}",
+        f"📦 <b>File:</b> <code>{html.escape(mp4_path.name)}</code> (<b>{size_mb:.2f} MB</b>)",
+        f"🗂 <b>Queue:</b> {html.escape(q_detail)}",
+    ]
+    if cap_preview:
+        lines.append(f"✍️ <b>Hook:</b> {html.escape(cap_preview)}")
+    if release_url:
+        lines.append(f"🔗 <a href=\"{html.escape(release_url)}\">GitHub Release (MP4 + JPG Carousel)</a>")
+
+    return _post_telegram("\n".join(lines))
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="AVS Master Health Supervisor Agent")
     p.add_argument("--cloud", action="store_true", help="Cloud mode (skip local-only AVS_AUDIO_API_* check).")
-    p.add_argument("--notify", action="store_true", help="Send email alert if overall status is ERROR.")
-    p.add_argument("--notify-warn", action="store_true", help="Send email alert if overall status is WARN or ERROR.")
+    p.add_argument("--notify", action="store_true", help="Send Email/Telegram alert if overall status is ERROR.")
+    p.add_argument("--notify-warn", action="store_true", help="Send Email/Telegram alert on WARN or ERROR.")
+    p.add_argument("--notify-summary", action="store_true", help="Send Telegram summary when a reel finishes.")
     p.add_argument("--test-email", action="store_true", help="Send an immediate test email alert.")
+    p.add_argument("--test-telegram", action="store_true", help="Send an immediate test Telegram message.")
     return p.parse_args()
 
 
@@ -318,8 +437,14 @@ if __name__ == "__main__":
         print(f"  [{c['status'].upper():<5}] {c['name']}: {c['detail']}")
     if args.test_email:
         send_health_alert_email(rep, force=True)
+    if args.test_telegram:
+        send_health_alert_telegram(rep, force=True)
     elif args.notify and rep["overall"] == "error":
         send_health_alert_email(rep, force=False)
+        send_health_alert_telegram(rep, force=False)
     elif args.notify_warn and rep["overall"] in ("warn", "error"):
         send_health_alert_email(rep, force=False)
+        send_health_alert_telegram(rep, force=False)
+    if args.notify_summary:
+        send_telegram_run_summary(rep)
     sys.exit(0)
