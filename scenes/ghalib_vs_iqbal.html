@@ -1,0 +1,2243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ghalib vs Iqbal — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #060711; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #060711;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // =====================================================================
+      // AVS ALFAAZ — ghalib_vs_iqbal.mp3 (Exact Duration: 17.960646s)
+      // Source: Mirza Ghalib vs Allama Iqbal Poetry (deep male dialogue)
+      // Canvas: 1080x1920 @ 30fps, 100% self-contained, zero external assets.
+      // Pure deterministic: window.renderFrame(t), window.seekTo(t), window.getDuration()
+      //
+      // Palette: Deep midnight indigo (#070a18) + twilight royal plum (#1b122b)
+      //          + antique sepia plaster (#3e2420) + candle amber (#f7b963)
+      //          + Ghalib burgundy-plum (#6f1d45) + aged gold trim (#d8a956).
+      //
+      // Second-by-Second Timeline (Whisper words + 0.10s/0.25s RMS verified):
+      //   0.000 -  3.340s | Act I  : SCROLL-STOPPER POSTER (zero fade from black!).
+      //                              Full candlelit Mughal haveli verandah under
+      //                              crescent moon. Allama Iqbal (left, dark shawl,
+      //                              steaming cut-glass qahwa cup) & Mirza Ghalib
+      //                              (right, tall kulah cap, plum-gold choga, open
+      //                              diwan book). Swaying brass lantern (etched A·V·S).
+      //                              Caption immediately visible at t=0.0s:
+      //                              "Mere haathon ki lakeeron mein / yeh aib hai, Ghalib"
+      //                              @ 1.30s luminous golden palm lines bloom over Iqbal's
+      //                              palm; @ 2.30s subtle crimson fissure sparks.
+      //   3.340 -  4.380s | Pause1 : Dramatic hush (RMS 0.04-0.09) — TEXT-FREE.
+      //                              Smooth glide toward Iqbal's glowing open palm.
+      //   4.380 -  5.880s | Act Ib : "Main jis shakhs ko / chhoo loon"
+      //                              Close view of Iqbal's outstretched hand reaching
+      //                              toward a delicate golden-rose silhouette/petal form.
+      //                              @ 5.30s fingers brush it — it dissolves into
+      //                              luminous golden dust & drifting crimson rose petals!
+      //   5.880 -  6.680s | Pause2 : Breath hush (RMS 0.05-0.09) — TEXT-FREE.
+      //                              Empty palm glows faintly; petals slip past fingers.
+      //   6.680 -  7.900s | Act Ic : "phir woh mera / nahi rehta."
+      //                              Pull back to solitary Iqbal; last embers drift
+      //                              away through the arch toward Ghalib's lamp.
+      //   7.900 -  8.740s | Pause3 : Golden turn (RMS 0.07-0.08) — TEXT-FREE.
+      //                              Lateral pan across reflecting pool (AVS rim reflection)
+      //                              following a glowing ember to Ghalib's open diwan
+      //                              (crimson wax seal embossed AVS). Ghalib lifts his gaze.
+      //   8.740 - 11.600s | Act II : "Haathon ki lakeeron par / mat ja, ae Iqbal"
+      //                              Warm plum-gold portrait of Mirza Ghalib seated by
+      //                              chirag lamp & resting qalam. @ 9.44s golden ink-threads
+      //                              rise from the open diwan; @ 10.22s Ghalib gestures
+      //                              calmly and the threads unbind upward toward the stars.
+      //  11.600 - 12.600s | Pause4 : Hushed ascent (RMS 0.04-0.10) — TEXT-FREE.
+      //                              Camera tilts upward past the carved arch & cypresses
+      //                              into deep starlight as sparks form destiny constellations.
+      //  12.600 - 14.620s | Act III: "Naseeb unke bhi / hote hain"
+      //                              Sweeping golden river of kismat stars arcs down from
+      //                              the crescent moon onto a moonlit stone terrace pilgrim
+      //                              bathed in multi-layer feathered moonlight shafts.
+      //  14.620 - 15.420s | Pause5 : Piercing stillness (RMS 0.07-0.10) — TEXT-FREE.
+      //                              Push closer to the serene glowing figure; petals pause.
+      //  15.420 - 17.160s | Act IIIb:"jinke haath / nahi hote."
+      //                              Noble draped silhouette with empty folded sleeves
+      //                              (gracefully depicted without hands), crowned by a
+      //                              radiant golden halo of stars & glowing naseeb arcs.
+      //                              @ 16.32s warm golden starlight ripple blooms outward.
+      //  17.160 - 17.961s | Outro  : Music fades (RMS 0.06-0.09) — TEXT-FREE.
+      //                              Moonlit pool breathes softly; golden motes settle.
+      //
+      // Diegetic AVS Marks (inside physical scene objects ONLY):
+      //   1. Frosted glass etch on central octagonal brass lantern: "A · V · S"
+      //   2. Embossed gold monogram on crimson wax seal of Ghalib's diwan: "AVS"
+      //   3. Chiseled stone plinth rim reflected in courtyard pool: "AVS"
+      // =====================================================================
+
+      const W = 1080;
+      const H = 1920;
+      const DURATION = 17.960646;
+
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+      const SANS = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+
+      // Exact 0.25s RMS energy envelope extracted from ghalib_vs_iqbal.mp3 (72 buckets)
+      const RMS_ENV = [
+        0.0637, 0.2735, 0.2384, 0.1740, 0.2682, 0.2646, 0.2432, 0.3075,
+        0.2825, 0.2063, 0.2240, 0.2177, 0.2558, 0.0654, 0.0766, 0.0592,
+        0.0789, 0.1927, 0.2302, 0.1648, 0.0785, 0.1590, 0.3408, 0.1185,
+        0.0842, 0.0696, 0.0605, 0.2587, 0.2770, 0.1957, 0.1287, 0.1092,
+        0.0792, 0.0818, 0.0721, 0.2436, 0.3057, 0.2576, 0.2472, 0.4009,
+        0.2557, 0.2790, 0.2667, 0.2351, 0.1750, 0.2524, 0.1096, 0.0626,
+        0.0773, 0.0748, 0.1542, 0.2744, 0.3336, 0.3245, 0.2729, 0.3057,
+        0.2536, 0.2157, 0.1098, 0.1039, 0.0867, 0.0952, 0.2740, 0.2229,
+        0.2104, 0.1607, 0.2722, 0.1418, 0.1200, 0.0805, 0.0820, 0.0601
+      ];
+
+      // Pure deterministic math helpers
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => {
+        const x = clamp(u, 0, 1);
+        return x * x * (3 - 2 * x);
+      };
+      const easeOutCubic = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const easeInCubic = (u) => {
+        const x = clamp(u, 0, 1);
+        return x * x * x;
+      };
+      const easeInOutSine = (u) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u, 0, 1));
+      const easeInOutCubic = (u) => {
+        const x = clamp(u, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      const fadeEnv = (t, s, e, fin = 0.14, fout = 0.16) => {
+        if (t < s || t > e) return 0;
+        const a = fin > 0 ? smooth((t - s) / fin) : 1;
+        const b = fout > 0 ? smooth((e - t) / fout) : 1;
+        return Math.min(a, b);
+      };
+      const sampleRMS = (t) => {
+        const idx = clamp(t / 0.25, 0, RMS_ENV.length - 1);
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(RMS_ENV.length - 1, i0 + 1);
+        return lerp(RMS_ENV[i0], RMS_ENV[i1], idx - i0);
+      };
+
+      // Seeded PRNG (Mulberry32)
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let r = Math.imul(a ^ (a >>> 15), 1 | a);
+          r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+          return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Precomputed deterministic data pools
+      const rng = mulberry32(18691938); // Ghalib (1869) + Iqbal (1938)
+
+      const STARS = Array.from({ length: 135 }, () => ({
+        x: rng() * W,
+        y: rng() * 1050,
+        r: 0.7 + rng() * 2.1,
+        base: 0.28 + rng() * 0.65,
+        phase: rng() * Math.PI * 2,
+        speed: 0.9 + rng() * 2.4,
+        warm: rng() > 0.68
+      }));
+
+      const DUST_MOTES = Array.from({ length: 78 }, () => ({
+        x: rng() * W,
+        y: rng() * H,
+        r: 1.2 + rng() * 3.2,
+        vx: (rng() - 0.5) * 18,
+        vy: -14 - rng() * 28,
+        phase: rng() * Math.PI * 2,
+        alpha: 0.16 + rng() * 0.44,
+        gold: rng() > 0.22
+      }));
+
+      const PETALS = Array.from({ length: 28 }, () => ({
+        x: rng() * W,
+        y: rng() * H,
+        size: 9 + rng() * 13,
+        rot: rng() * Math.PI * 2,
+        vrot: (rng() - 0.5) * 1.9,
+        vx: -24 - rng() * 36,
+        vy: 18 + rng() * 32,
+        sway: 14 + rng() * 26,
+        phase: rng() * Math.PI * 2,
+        hue: rng() > 0.3 ? '#a92c4e' : '#d16b6f',
+        alpha: 0.55 + rng() * 0.38
+      }));
+
+      const DISSOLVE_SPARKS = Array.from({ length: 64 }, () => {
+        const ang = -1.15 + rng() * 1.85;
+        const spd = 45 + rng() * 260;
+        return {
+          ox: (rng() - 0.5) * 58,
+          oy: (rng() - 0.5) * 120,
+          vx: Math.cos(ang) * spd + 55,
+          vy: Math.sin(ang) * spd - 35,
+          r: 1.5 + rng() * 4.2,
+          life: 0.7 + rng() * 1.4,
+          delay: rng() * 0.42,
+          kind: rng() > 0.38 ? 'gold' : 'rose',
+          phase: rng() * Math.PI * 2
+        };
+      });
+
+      const INK_RISERS = Array.from({ length: 42 }, () => ({
+        ox: (rng() - 0.5) * 120,
+        oy: (rng() - 0.5) * 28,
+        drift: (rng() - 0.5) * 95,
+        vy: 130 + rng() * 210,
+        r: 1.5 + rng() * 3.6,
+        freq: 1.5 + rng() * 2.5,
+        phase: rng() * Math.PI * 2,
+        delay: rng() * 1.35
+      }));
+
+      const HALO_STARS = Array.from({ length: 56 }, (_, i) => {
+        const ang = (i / 56) * Math.PI * 2 + (rng() - 0.5) * 0.08;
+        const ring = i % 3 === 0 ? 1.0 : (i % 3 === 1 ? 1.34 : 1.72);
+        return {
+          ang,
+          rad: 155 * ring + (rng() - 0.5) * 22,
+          r: 1.6 + rng() * 3.0,
+          speed: (rng() > 0.5 ? 1 : -1) * (0.05 + rng() * 0.09),
+          phase: rng() * Math.PI * 2,
+          twinkle: 1.5 + rng() * 2.5
+        };
+      });
+
+      const BRICK_PATCHES = Array.from({ length: 26 }, () => ({
+        x: rng() * W,
+        y: 120 + rng() * 1260,
+        w: 44 + rng() * 88,
+        h: 18 + rng() * 26,
+        alpha: 0.06 + rng() * 0.11
+      }));
+
+      const CLOUD_PUFFS = [
+        { cx: 180, cy: 360, scale: 1.05, speed: 9 },
+        { cx: 560, cy: 270, scale: 0.85, speed: 6 },
+        { cx: 910, cy: 420, scale: 1.15, speed: 11 },
+        { cx: 340, cy: 520, scale: 0.90, speed: 7 }
+      ];
+
+      // Offscreen crescent moon canvas with true destination-out cutout
+      const moonCanvas = document.createElement('canvas');
+      moonCanvas.width = 320;
+      moonCanvas.height = 320;
+      (() => {
+        const m = moonCanvas.getContext('2d');
+        const mx = 160, my = 160, mr = 78;
+        const grad = m.createRadialGradient(mx - 18, my - 18, 6, mx, my, mr);
+        grad.addColorStop(0.0, '#fff9e6');
+        grad.addColorStop(0.65, '#f6dfb2');
+        grad.addColorStop(1.0, '#d8b47c');
+        m.fillStyle = grad;
+        m.beginPath();
+        m.arc(mx, my, mr, 0, Math.PI * 2);
+        m.fill();
+        m.globalCompositeOperation = 'destination-out';
+        m.beginPath();
+        m.arc(mx + 30, my - 22, mr * 0.86, 0, Math.PI * 2);
+        m.fill();
+        m.globalCompositeOperation = 'source-over';
+      })();
+
+      // Offscreen subtle grain overlay texture (deterministic, lightweight)
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 256;
+      grainCanvas.height = 256;
+      (() => {
+        const g = grainCanvas.getContext('2d');
+        const img = g.createImageData(256, 256);
+        const gr = mulberry32(42077);
+        for (let i = 0; i < img.data.length; i += 4) {
+          const v = 128 + (gr() - 0.5) * 44;
+          img.data[i] = v;
+          img.data[i + 1] = v - 4;
+          img.data[i + 2] = v - 8;
+          img.data[i + 3] = 16;
+        }
+        g.putImageData(img, 0, 0);
+      })();
+
+      // =====================================================================
+      // Reusable Organic Drawing Primitives
+      // =====================================================================
+
+      function drawSky(t, skyLift = 0, warmth = 0.25) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0.00, '#050814');
+        g.addColorStop(0.28, '#0c1026');
+        g.addColorStop(0.55, lerpColor('#1b132c', '#29172e', warmth));
+        g.addColorStop(0.76, lerpColor('#2d1823', '#492222', warmth));
+        g.addColorStop(1.00, '#0d090f');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+
+        // Soft glowing horizon nebula
+        const hg = ctx.createRadialGradient(540, 820 - skyLift * 240, 40, 540, 820 - skyLift * 240, 680);
+        hg.addColorStop(0, `rgba(218, 128, 72, ${0.18 * warmth + 0.05})`);
+        hg.addColorStop(0.5, `rgba(116, 48, 72, ${0.14 * warmth + 0.04})`);
+        hg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = hg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Twinkling stars
+        for (let i = 0; i < STARS.length; i++) {
+          const s = STARS[i];
+          const tw = 0.55 + 0.45 * Math.sin(t * s.speed + s.phase);
+          const sy = (s.y + skyLift * 140) % 1120;
+          ctx.fillStyle = s.warm
+            ? `rgba(255, 224, 170, ${s.base * tw})`
+            : `rgba(214, 228, 255, ${s.base * tw})`;
+          ctx.beginPath();
+          ctx.arc(s.x, sy, s.r * (0.8 + 0.3 * tw), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Layered soft radial cloud puffs
+        for (const c of CLOUD_PUFFS) {
+          const bx = ((c.cx + t * c.speed) % (W + 460)) - 230;
+          const by = c.cy + skyLift * 110;
+          drawCloudCluster(bx, by, c.scale, 0.09 + 0.03 * Math.sin(t * 0.4 + c.cx));
+        }
+      }
+
+      function drawCloudCluster(cx, cy, scale, alpha) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+        const puffs = [
+          [-90, 8, 86], [-28, -16, 108], [48, -6, 98], [108, 12, 74], [12, 22, 92]
+        ];
+        for (const [px, py, r] of puffs) {
+          const rg = ctx.createRadialGradient(px, py, 4, px, py, r);
+          rg.addColorStop(0, `rgba(110, 92, 138, ${alpha})`);
+          rg.addColorStop(0.55, `rgba(54, 42, 78, ${alpha * 0.55})`);
+          rg.addColorStop(1, 'rgba(20, 14, 34, 0)');
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawCrescentMoon(cx, cy, scale, glowStrength = 1.0, t = 0) {
+        ctx.save();
+        const pulse = 1 + 0.045 * Math.sin(t * 1.9);
+        // Layered halo
+        const h1 = ctx.createRadialGradient(cx, cy, 12, cx, cy, 310 * scale * pulse);
+        h1.addColorStop(0.0, `rgba(255, 232, 178, ${0.42 * glowStrength})`);
+        h1.addColorStop(0.32, `rgba(225, 175, 118, ${0.18 * glowStrength})`);
+        h1.addColorStop(0.68, `rgba(118, 92, 152, ${0.07 * glowStrength})`);
+        h1.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = h1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 310 * scale * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        const sz = 320 * scale;
+        ctx.drawImage(moonCanvas, cx - sz / 2, cy - sz / 2, sz, sz);
+        ctx.restore();
+      }
+
+      function drawFeatheredShaft(xTop, yTop, wTop, xBot, yBot, wBot, colorRGB, alpha) {
+        if (alpha <= 0.002) return;
+        ctx.save();
+        for (let layer = 0; layer < 3; layer++) {
+          const spread = 1 + layer * 0.38;
+          const la = alpha * (layer === 0 ? 0.55 : layer === 1 ? 0.28 : 0.14);
+          const grad = ctx.createLinearGradient(xTop, yTop, xBot, yBot);
+          grad.addColorStop(0.0, `rgba(${colorRGB}, 0)`);
+          grad.addColorStop(0.14, `rgba(${colorRGB}, ${la})`);
+          grad.addColorStop(0.50, `rgba(${colorRGB}, ${la * 0.65})`);
+          grad.addColorStop(1.0, `rgba(${colorRGB}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(xTop - (wTop * spread) / 2, yTop);
+          ctx.lineTo(xTop + (wTop * spread) / 2, yTop);
+          ctx.quadraticCurveTo(
+            lerp(xTop, xBot, 0.55) + (wBot * spread) * 0.52,
+            lerp(yTop, yBot, 0.55),
+            xBot + (wBot * spread) / 2, yBot
+          );
+          ctx.lineTo(xBot - (wBot * spread) / 2, yBot);
+          ctx.quadraticCurveTo(
+            lerp(xTop, xBot, 0.55) - (wBot * spread) * 0.52,
+            lerp(yTop, yBot, 0.55),
+            xTop - (wTop * spread) / 2, yTop
+          );
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawMughalArch(t, lightBoost = 1.0) {
+        // Distant old-Delhi domes & minarets outside the arch
+        ctx.save();
+        ctx.fillStyle = '#0e1022';
+        // Left dome silhouette
+        ctx.beginPath();
+        ctx.arc(270, 910, 74, Math.PI, 0);
+        ctx.lineTo(344, 1020);
+        ctx.lineTo(196, 1020);
+        ctx.closePath();
+        ctx.fill();
+        // Right dome & minaret silhouette
+        ctx.beginPath();
+        ctx.arc(810, 916, 66, Math.PI, 0);
+        ctx.lineTo(876, 1020);
+        ctx.lineTo(744, 1020);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(682, 748, 22, 272);
+        ctx.beginPath();
+        ctx.arc(693, 744, 17, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(691, 712, 4, 24);
+
+        // Tall slender cypress trees swaying gently in moonlight
+        drawCypress(155, 1030, 34, 290, t, 0.2);
+        drawCypress(928, 1030, 38, 320, t, 1.8);
+        drawCypress(410, 1030, 22, 195, t, 0.9);
+        drawCypress(652, 1030, 24, 210, t, 2.5);
+        ctx.restore();
+
+        // Warm weathered sandstone haveli wall surrounding the central cusped arch
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-120, -60, W + 240, H + 120);
+        // Cut out central Mughal pointed ogee arch opening
+        traceArchPath(ctx, 540, 1090, 415, 760);
+        ctx.clip('evenodd');
+
+        const wallGrad = ctx.createLinearGradient(0, 120, 0, 1340);
+        wallGrad.addColorStop(0.0, '#1e1116');
+        wallGrad.addColorStop(0.35, '#2e1a1b');
+        wallGrad.addColorStop(0.75, '#3b211f');
+        wallGrad.addColorStop(1.0, '#180d11');
+        ctx.fillStyle = wallGrad;
+        ctx.fillRect(-120, -60, W + 240, 1340);
+
+        // Subtle warm plaster & weathered brick hints (echoing reference texture)
+        for (const bp of BRICK_PATCHES) {
+          ctx.fillStyle = `rgba(168, 96, 68, ${bp.alpha * (0.65 + 0.35 * lightBoost)})`;
+          ctx.fillRect(bp.x, bp.y, bp.w, bp.h);
+          ctx.strokeStyle = `rgba(22, 10, 12, ${bp.alpha * 1.4})`;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bp.x, bp.y, bp.w, bp.h);
+        }
+
+        // Subtle carved vertical wall pilasters
+        for (const px of [58, 956]) {
+          const pg = ctx.createLinearGradient(px, 0, px + 66, 0);
+          pg.addColorStop(0, 'rgba(12,6,8,0.55)');
+          pg.addColorStop(0.42, 'rgba(112,66,48,0.34)');
+          pg.addColorStop(1, 'rgba(12,6,8,0.55)');
+          ctx.fillStyle = pg;
+          ctx.fillRect(px, 240, 66, 1020);
+        }
+
+        // Warm rim glow spilling from arch onto wall edges
+        const edgeGlow = ctx.createRadialGradient(540, 660, 260, 540, 660, 680);
+        edgeGlow.addColorStop(0, `rgba(246, 174, 88, ${0.22 * lightBoost})`);
+        edgeGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = edgeGlow;
+        ctx.fillRect(-120, -60, W + 240, 1340);
+        ctx.restore();
+
+        // Carved antique gold/sandstone arch molding outline
+        ctx.save();
+        traceArchPath(ctx, 540, 1090, 415, 760);
+        ctx.strokeStyle = `rgba(218, 166, 94, ${0.42 * lightBoost})`;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        traceArchPath(ctx, 540, 1090, 434, 779);
+        ctx.strokeStyle = `rgba(118, 72, 48, ${0.65})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Finial medallion peak
+        ctx.fillStyle = '#c8964e';
+        ctx.beginPath();
+        ctx.moveTo(540, 268);
+        ctx.lineTo(549, 294);
+        ctx.lineTo(540, 312);
+        ctx.lineTo(531, 294);
+        ctx.closePath();
+        ctx.fill();
+
+        // Delicate antique gold Mughal spandrel corner motifs flanking arch peak
+        ctx.strokeStyle = `rgba(218, 168, 92, ${0.26 * lightBoost})`;
+        ctx.lineWidth = 2;
+        for (const s of [-1, 1]) {
+          const sx = 540 + s * 335;
+          const sy = 372;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 18); ctx.lineTo(sx + 10, sy);
+          ctx.lineTo(sx, sy + 18); ctx.lineTo(sx - 10, sy);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(sx - s * 42, sy);
+          ctx.quadraticCurveTo(sx - s * 86, sy - 22, sx - s * 138, sy - 42);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function traceArchPath(c, cx, baseY, halfW, height) {
+        const springY = baseY - height * 0.56;
+        const topY = baseY - height;
+        c.moveTo(cx - halfW, baseY);
+        c.lineTo(cx - halfW, springY);
+        c.bezierCurveTo(
+          cx - halfW, springY - height * 0.24,
+          cx - halfW * 0.42, topY + height * 0.14,
+          cx, topY
+        );
+        c.bezierCurveTo(
+          cx + halfW * 0.42, topY + height * 0.14,
+          cx + halfW, springY - height * 0.24,
+          cx + halfW, springY
+        );
+        c.lineTo(cx + halfW, baseY);
+        c.closePath();
+      }
+
+      function drawCypress(x, baseY, w, h, t, phase) {
+        const sway = Math.sin(t * 1.15 + phase) * 5;
+        ctx.save();
+        ctx.fillStyle = '#090c1a';
+        ctx.beginPath();
+        ctx.moveTo(x - w * 0.3, baseY);
+        ctx.quadraticCurveTo(x - w * 1.05, baseY - h * 0.35, x + sway, baseY - h);
+        ctx.quadraticCurveTo(x + w * 1.05, baseY - h * 0.35, x + w * 0.3, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Octagonal Mughal Brass Lantern with DIEGETIC AVS MARK #1 ("A · V · S" etched on frosted glass)
+      function drawHangingLantern(anchorX, anchorY, chainLen, scale, t, glowBoost = 1.0, showMark = true) {
+        const sway = Math.sin(t * 1.35 + 0.5) * 0.055;
+        ctx.save();
+        ctx.translate(anchorX, anchorY);
+        ctx.rotate(sway);
+
+        // Chain links
+        ctx.strokeStyle = 'rgba(176, 134, 72, 0.72)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, chainLen);
+        ctx.stroke();
+
+        ctx.translate(0, chainLen);
+        ctx.scale(scale, scale);
+
+        const flicker = 0.90 + 0.10 * Math.sin(t * 9.3) * Math.cos(t * 5.7) + 0.06 * sampleRMS(t);
+        const effGlow = Math.max(0.08, glowBoost * flicker);
+
+        // Ambient warm halo
+        const halo = ctx.createRadialGradient(0, 74, 12, 0, 74, 290);
+        halo.addColorStop(0.0, `rgba(255, 210, 120, ${0.46 * effGlow})`);
+        halo.addColorStop(0.35, `rgba(244, 146, 58, ${0.20 * effGlow})`);
+        halo.addColorStop(0.75, `rgba(180, 72, 34, ${0.06 * effGlow})`);
+        halo.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 74, 290, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dome cap
+        ctx.fillStyle = '#332018';
+        ctx.beginPath();
+        ctx.moveTo(-10, -8);
+        ctx.quadraticCurveTo(0, -32, 10, -8);
+        ctx.lineTo(54, 26);
+        ctx.lineTo(-54, 26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#c89850';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Glass body (warm frosted amber)
+        const glass = ctx.createLinearGradient(-44, 26, 44, 124);
+        glass.addColorStop(0.0, `rgba(255, 224, 152, ${0.92 * effGlow})`);
+        glass.addColorStop(0.5, `rgba(242, 162, 68, ${0.86 * effGlow})`);
+        glass.addColorStop(1.0, `rgba(186, 86, 36, ${0.82 * effGlow})`);
+        ctx.fillStyle = glass;
+        ctx.beginPath();
+        ctx.moveTo(-46, 26);
+        ctx.lineTo(46, 26);
+        ctx.lineTo(36, 124);
+        ctx.lineTo(-36, 124);
+        ctx.closePath();
+        ctx.fill();
+
+        // Inner dancing flame
+        const flameH = 26 + 8 * Math.sin(t * 14.0);
+        ctx.fillStyle = `rgba(255, 250, 220, ${0.95 * effGlow})`;
+        ctx.beginPath();
+        ctx.moveTo(0, 108 - flameH);
+        ctx.quadraticCurveTo(10, 96, 0, 112);
+        ctx.quadraticCurveTo(-10, 96, 0, 108 - flameH);
+        ctx.fill();
+
+        // Diegetic AVS Mark #1: Frosted glass etching inside lantern pane
+        if (showMark) {
+          ctx.save();
+          ctx.fillStyle = `rgba(74, 34, 14, ${0.42 * Math.min(1, effGlow + 0.25)})`;
+          ctx.font = `600 16px ${SERIF}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('A · V · S', 0, 62);
+          ctx.restore();
+        }
+
+        // Brass ribs & bottom finial
+        ctx.strokeStyle = '#9e7036';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-46, 26); ctx.lineTo(-36, 124);
+        ctx.moveTo(46, 26); ctx.lineTo(36, 124);
+        ctx.moveTo(-20, 26); ctx.lineTo(-16, 124);
+        ctx.moveTo(20, 26); ctx.lineTo(16, 124);
+        ctx.stroke();
+
+        ctx.fillStyle = '#332018';
+        ctx.beginPath();
+        ctx.moveTo(-38, 124);
+        ctx.lineTo(38, 124);
+        ctx.lineTo(0, 152);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#c89850';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Courtyard marble terrace + shimmering reflecting pool + DIEGETIC AVS MARK #3 (plinth/reflection)
+      function drawCourtyardAndPool(t, moonX = 540, lightBoost = 1.0) {
+        // Terrace parapet ledge
+        const ledgeG = ctx.createLinearGradient(0, 1020, 0, 1110);
+        ledgeG.addColorStop(0, '#462a26');
+        ledgeG.addColorStop(0.5, '#2b1819');
+        ledgeG.addColorStop(1, '#120a0f');
+        ctx.fillStyle = ledgeG;
+        ctx.fillRect(-140, 1020, W + 280, 96);
+
+        // Subtle stone balustrade edge
+        ctx.strokeStyle = 'rgba(214, 162, 92, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-140, 1022);
+        ctx.lineTo(W + 140, 1022);
+        ctx.stroke();
+
+        // Full foreground marble floor extending seamlessly down to 1920
+        const floorG = ctx.createLinearGradient(0, 1110, 0, H);
+        floorG.addColorStop(0.0, '#1e141c');
+        floorG.addColorStop(0.32, '#130d18');
+        floorG.addColorStop(0.75, '#0b0812');
+        floorG.addColorStop(1.0, '#050409');
+        ctx.fillStyle = floorG;
+        ctx.fillRect(-140, 1110, W + 280, H - 1050);
+
+        // Reflecting courtyard pool strip (center perspective trapezoid)
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(315, 1126);
+        ctx.lineTo(765, 1126);
+        ctx.lineTo(890, 1440);
+        ctx.lineTo(190, 1440);
+        ctx.closePath();
+        ctx.clip();
+
+        const poolG = ctx.createLinearGradient(0, 1126, 0, 1440);
+        poolG.addColorStop(0.0, '#10142a');
+        poolG.addColorStop(0.55, '#0c0d20');
+        poolG.addColorStop(1.0, '#070812');
+        ctx.fillStyle = poolG;
+        ctx.fillRect(180, 1126, 720, 320);
+
+        // Curved bezier wave shimmer & moon glow column (organic, zero straight bars!)
+        for (let i = 0; i < 16; i++) {
+          const wy = 1140 + i * 19;
+          const depth = i / 16;
+          const span = 62 + depth * 130;
+          const wx = moonX + Math.sin(t * 1.4 + i * 1.1) * (12 + depth * 22);
+          ctx.strokeStyle = `rgba(252, 220, 158, ${(0.34 - depth * 0.16) * lightBoost})`;
+          ctx.lineWidth = 1.8 + depth * 2.2;
+          ctx.beginPath();
+          ctx.moveTo(wx - span, wy);
+          ctx.bezierCurveTo(
+            wx - span * 0.38, wy - 5 + Math.sin(t * 2.1 + i) * 4,
+            wx + span * 0.38, wy + 5 - Math.cos(t * 1.9 + i) * 4,
+            wx + span, wy
+          );
+          ctx.stroke();
+        }
+
+        // Diegetic AVS Mark #3 (softly rippled inverted moonlit water reflection of stone plinth engraving)
+        ctx.save();
+        ctx.translate(540, 1168);
+        ctx.scale(1, -0.58);
+        const ripX = Math.sin(t * 2.1) * 3;
+        ctx.fillStyle = `rgba(232, 198, 138, ${0.22 * lightBoost})`;
+        ctx.font = `600 22px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('A  V  S', ripX, 0);
+        ctx.restore();
+        ctx.restore();
+
+        // Carved marble basin rim & diegetic chiseled "AVS" on back rim
+        ctx.strokeStyle = 'rgba(202, 152, 92, 0.30)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(315, 1126);
+        ctx.lineTo(765, 1126);
+        ctx.lineTo(890, 1440);
+        ctx.lineTo(190, 1440);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(222, 180, 118, 0.24)';
+        ctx.font = `600 13px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('AVS', 540, 1120);
+      }
+
+      // Steaming clay/brass chirag oil lamp
+      function drawChirag(x, y, scale, t, glow = 1.0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        const flk = 0.90 + 0.10 * Math.sin(t * 13.4 + x);
+        const hg = ctx.createRadialGradient(0, -18, 4, 0, -18, 135);
+        hg.addColorStop(0.0, `rgba(255, 206, 108, ${0.52 * glow * flk})`);
+        hg.addColorStop(0.45, `rgba(235, 112, 42, ${0.18 * glow * flk})`);
+        hg.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.arc(0, -18, 135, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Clay saucer
+        ctx.fillStyle = '#5c2d22';
+        ctx.beginPath();
+        ctx.ellipse(0, 6, 30, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#c89448';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Flame
+        const fh = 28 + 7 * Math.sin(t * 15 + 1.2);
+        ctx.fillStyle = `rgba(255, 232, 148, ${0.95 * glow})`;
+        ctx.beginPath();
+        ctx.moveTo(0, -fh);
+        ctx.quadraticCurveTo(10, -8, 0, 4);
+        ctx.quadraticCurveTo(-10, -8, 0, -fh);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 255, 240, ${0.92 * glow})`;
+        ctx.beginPath();
+        ctx.ellipse(0, -8, 4, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Curly bezier steam wisps (never stacked circles!)
+      function drawSteamWisps(x, y, t, alpha = 0.4, scale = 1.0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        for (let i = 0; i < 3; i++) {
+          const ph = t * 1.45 + i * 2.1;
+          const ox = (i - 1) * 11;
+          const h = 76 + i * 16;
+          const w1 = Math.sin(ph) * 15;
+          const w2 = Math.cos(ph * 0.9 + 1.1) * 20;
+          const sg = ctx.createLinearGradient(ox, 0, ox + w2, -h);
+          sg.addColorStop(0.0, `rgba(255, 236, 206, ${alpha * 0.65})`);
+          sg.addColorStop(0.6, `rgba(255, 236, 206, ${alpha * 0.30})`);
+          sg.addColorStop(1.0, 'rgba(255, 236, 206, 0)');
+          ctx.strokeStyle = sg;
+          ctx.lineWidth = 3.2 - i * 0.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(ox, 0);
+          ctx.bezierCurveTo(ox + w1, -h * 0.35, ox - w1 * 0.8, -h * 0.68, ox + w2, -h);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // Stylized Minimalist Rounded-Coat Characters (AVS Signature Style)
+      // =====================================================================
+
+      // Allama Iqbal — tall distinguished figure, swept silver-dark hair,
+      // refined moustache, dark espresso Kashmiri shawl over ivory kurta,
+      // cradling warm cut-glass amber qahwa cup with drifting steam.
+      function drawIqbal(x, y, scale, t, opts = {}) {
+        const {
+          lookDown = 0,
+          palmRaise = 0,
+          blink = 0,
+          rimGlow = 1.0,
+          facing = 1 // 1 = looking slightly right toward Ghalib
+        } = opts;
+
+        ctx.save();
+        ctx.translate(x, y);
+        const breathe = Math.sin(t * 1.9) * 3.5;
+        ctx.scale(scale, scale);
+
+        // Soft ground contact shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath();
+        ctx.ellipse(0, 290, 128, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Soft plush velvet masnad carpet/cushion beneath seated Iqbal
+        const rugG = ctx.createLinearGradient(-150, 232, 150, 294);
+        rugG.addColorStop(0.0, '#4f1828');
+        rugG.addColorStop(0.5, '#6c2235');
+        rugG.addColorStop(1.0, '#2a0d16');
+        ctx.fillStyle = rugG;
+        ctx.beginPath();
+        ctx.ellipse(0, 278, 152, 34, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(218, 172, 92, 0.45)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(0, 278, 144, 28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Cross-legged seated ivory shalwar/knees drape (organic, no flat bottom!)
+        const lapG = ctx.createLinearGradient(-115, 220, 115, 292);
+        lapG.addColorStop(0.0, '#dfd0b6');
+        lapG.addColorStop(0.65, '#cbb99e');
+        lapG.addColorStop(1.0, '#968268');
+        ctx.fillStyle = lapG;
+        ctx.beginPath();
+        ctx.moveTo(-108, 250);
+        ctx.quadraticCurveTo(-132, 276, -92, 292);
+        ctx.quadraticCurveTo(0, 304, 92, 292);
+        ctx.quadraticCurveTo(132, 276, 108, 250);
+        ctx.quadraticCurveTo(0, 228, -108, 250);
+        ctx.closePath();
+        ctx.fill();
+
+        // Rounded ivory sherwani torso
+        const kurtaG = ctx.createLinearGradient(-72, -10, 72, 265);
+        kurtaG.addColorStop(0.0, '#f2e6d0');
+        kurtaG.addColorStop(0.55, '#dfd0b6');
+        kurtaG.addColorStop(1.0, '#b5a085');
+        ctx.fillStyle = kurtaG;
+        ctx.beginPath();
+        ctx.moveTo(-64, 18 + breathe);
+        ctx.bezierCurveTo(-92, 110, -96, 200, -86, 256);
+        ctx.quadraticCurveTo(0, 268, 86, 256);
+        ctx.bezierCurveTo(96, 200, 92, 110, 64, 18 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        // Draped dark espresso Kashmiri shawl (AVS rounded-coat silhouette)
+        const shawlG = ctx.createLinearGradient(-115, 0, 100, 270);
+        shawlG.addColorStop(0.0, '#36231e');
+        shawlG.addColorStop(0.5, '#241614');
+        shawlG.addColorStop(1.0, '#130b0b');
+        ctx.fillStyle = shawlG;
+        ctx.beginPath();
+        ctx.moveTo(-42, 8 + breathe);
+        ctx.bezierCurveTo(-116, 28, -128, 126, -112, 264);
+        ctx.quadraticCurveTo(-76, 274, -40, 262);
+        ctx.bezierCurveTo(-50, 190, -28, 110, -14, 22 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(42, 8 + breathe);
+        ctx.bezierCurveTo(116, 30, 128, 128, 110, 264);
+        ctx.quadraticCurveTo(76, 274, 42, 262);
+        ctx.bezierCurveTo(56, 180, 28, 96, 14, 22 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle antique embroidered shawl border
+        ctx.strokeStyle = `rgba(196, 148, 86, ${0.42 * rimGlow})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-44, 22 + breathe);
+        ctx.quadraticCurveTo(-84, 140, -68, 276);
+        ctx.moveTo(44, 22 + breathe);
+        ctx.quadraticCurveTo(84, 140, 68, 272);
+        ctx.stroke();
+
+        // Warm rim edge on right shoulder facing lantern/moon
+        ctx.strokeStyle = `rgba(248, 198, 118, ${0.48 * rimGlow})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(40, 8 + breathe);
+        ctx.bezierCurveTo(112, 32, 122, 115, 110, 200);
+        ctx.stroke();
+
+        // Neck & high ivory collar
+        ctx.fillStyle = '#cfab8e';
+        ctx.fillRect(-18, -26 + breathe, 36, 44);
+        ctx.fillStyle = '#efe2cc';
+        ctx.beginPath();
+        ctx.moveTo(-26, 8 + breathe);
+        ctx.quadraticCurveTo(0, 24 + breathe, 26, 8 + breathe);
+        ctx.lineTo(24, -10 + breathe);
+        ctx.quadraticCurveTo(0, 4 + breathe, -24, -10 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        // Head (warm shaded face)
+        ctx.save();
+        ctx.translate(0, -76 + breathe);
+        ctx.rotate(lookDown * 0.16 * facing);
+
+        const faceG = ctx.createRadialGradient(14 * facing, -10, 6, 0, 0, 62);
+        faceG.addColorStop(0.0, '#eab995');
+        faceG.addColorStop(0.65, '#c9906e');
+        faceG.addColorStop(1.0, '#8d5d46');
+        ctx.fillStyle = faceG;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 46, 56, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Swept dark hair with distinguished silver temples
+        ctx.fillStyle = '#252126';
+        ctx.beginPath();
+        ctx.moveTo(-47, -4);
+        ctx.bezierCurveTo(-52, -56, -12, -68, 22, -62);
+        ctx.bezierCurveTo(46, -56, 48, -28, 45, -8);
+        ctx.quadraticCurveTo(36, -34, 8, -36);
+        ctx.quadraticCurveTo(-24, -36, -47, -4);
+        ctx.closePath();
+        ctx.fill();
+        // Silver temple strands
+        ctx.strokeStyle = 'rgba(196, 194, 206, 0.55)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-42, -16);
+        ctx.quadraticCurveTo(-30, -34, -8, -42);
+        ctx.moveTo(-38, -6);
+        ctx.quadraticCurveTo(-26, -24, -4, -34);
+        ctx.stroke();
+
+        // Expressive pensive eyes & brows
+        const eyeY = -4;
+        const ex = 8 * facing;
+        ctx.strokeStyle = '#2b1b18';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ex - 20, eyeY - 12);
+        ctx.quadraticCurveTo(ex - 11, eyeY - 16, ex - 2, eyeY - 11);
+        ctx.moveTo(ex + 8, eyeY - 11);
+        ctx.quadraticCurveTo(ex + 17, eyeY - 16, ex + 26, eyeY - 12);
+        ctx.stroke();
+
+        const eyeOpen = Math.max(0.12, 1 - blink);
+        ctx.fillStyle = '#1c1210';
+        ctx.beginPath();
+        ctx.ellipse(ex - 11, eyeY + lookDown * 2.5, 4.4, 3.8 * eyeOpen, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex + 17, eyeY + lookDown * 2.5, 4.4, 3.8 * eyeOpen, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (eyeOpen > 0.45) {
+          ctx.fillStyle = 'rgba(255,244,218,0.85)';
+          ctx.beginPath();
+          ctx.arc(ex - 9.5, eyeY - 1, 1.4, 0, Math.PI * 2);
+          ctx.arc(ex + 18.5, eyeY - 1, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Refined iconic Iqbal moustache
+        ctx.fillStyle = '#2a2222';
+        ctx.beginPath();
+        ctx.moveTo(ex + 2, 18);
+        ctx.quadraticCurveTo(ex - 10, 14, ex - 22, 24);
+        ctx.quadraticCurveTo(ex - 9, 25, ex + 2, 22);
+        ctx.quadraticCurveTo(ex + 13, 25, ex + 26, 24);
+        ctx.quadraticCurveTo(ex + 14, 14, ex + 2, 18);
+        ctx.fill();
+
+        // Subtle melancholic mouth
+        ctx.strokeStyle = 'rgba(116, 60, 48, 0.72)';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(ex - 7, 31);
+        ctx.quadraticCurveTo(ex + 2, 28, ex + 11, 31);
+        ctx.stroke();
+        ctx.restore();
+
+        // Left raised palm connected cleanly by dark shawl forearm sleeve!
+        const handX = 90 + palmRaise * 22;
+        const handY = 128 - palmRaise * 56 + breathe;
+        ctx.strokeStyle = '#241614';
+        ctx.lineWidth = 34;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(48, 112 + breathe);
+        ctx.quadraticCurveTo(58, handY + 26, handX - 18, handY + 14);
+        ctx.stroke();
+        // Cuff
+        ctx.fillStyle = '#ebe0cc';
+        ctx.beginPath();
+        ctx.ellipse(handX - 20, handY + 12, 18, 14, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        // Hand cradling steaming cut-glass amber qahwa cup (if not palm-reveal mode)
+        if (palmRaise < 0.25) {
+          // Cut-glass amber tea / qahwa cup
+          ctx.save();
+          ctx.translate(handX + 8, handY - 8);
+          const teaGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, 56);
+          teaGlow.addColorStop(0, 'rgba(255, 198, 92, 0.40)');
+          teaGlow.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = teaGlow;
+          ctx.beginPath();
+          ctx.arc(0, 0, 56, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(218, 134, 48, 0.78)';
+          ctx.beginPath();
+          ctx.moveTo(-18, -6); ctx.lineTo(18, -6);
+          ctx.lineTo(14, 24); ctx.lineTo(-14, 24);
+          ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 240, 210, 0.75)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-20, -20); ctx.lineTo(20, -20);
+          ctx.lineTo(15, 25); ctx.lineTo(-15, 25);
+          ctx.closePath(); ctx.stroke();
+          // Steam wisps
+          drawSteamWisps(0, -24, t, 0.55, 0.72);
+          ctx.restore();
+        }
+        // Soft hand silhouette
+        ctx.fillStyle = '#dfb08c';
+        ctx.beginPath();
+        ctx.ellipse(handX + 6, handY + 12, 22, 14, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Luminous palm lines glow when Iqbal mentions "lakeeron"
+        if (palmRaise > 0.05) {
+          drawGlowingPalmLines(handX + 8, handY + 2, palmRaise, t, opts.crack || 0);
+        }
+
+        ctx.restore();
+      }
+
+      // Mirza Ghalib — tall tapered slate-indigo kulah cap, flowing burgundy-plum
+      // choga robe with antique gold border, serene rounded white beard, wise eyes.
+      function drawGhalib(x, y, scale, t, opts = {}) {
+        const {
+          blink = 0,
+          gesture = 0,
+          rimGlow = 1.0,
+          facing = -1, // -1 = looking gently left toward Iqbal
+          liftGaze = 0
+        } = opts;
+
+        ctx.save();
+        ctx.translate(x, y);
+        const breathe = Math.sin(t * 1.6 + 1.2) * 3.0;
+        ctx.scale(scale, scale);
+
+        // Soft ground contact shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.46)';
+        ctx.beginPath();
+        ctx.ellipse(0, 286, 142, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Plush indigo-gold masnad bolster & carpet beneath seated Mirza Ghalib
+        const rugG = ctx.createLinearGradient(-168, 232, 168, 294);
+        rugG.addColorStop(0.0, '#18243b');
+        rugG.addColorStop(0.5, '#263858');
+        rugG.addColorStop(1.0, '#0d1424');
+        ctx.fillStyle = rugG;
+        ctx.beginPath();
+        ctx.ellipse(0, 278, 166, 35, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(218, 174, 88, 0.50)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 278, 156, 28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Cross-legged seated cream shalwar drape (organic, no flat bottom!)
+        const lapG = ctx.createLinearGradient(-126, 220, 126, 292);
+        lapG.addColorStop(0.0, '#e8ddc6');
+        lapG.addColorStop(0.65, '#cbbca0');
+        lapG.addColorStop(1.0, '#96866e');
+        ctx.fillStyle = lapG;
+        ctx.beginPath();
+        ctx.moveTo(-118, 248);
+        ctx.quadraticCurveTo(-142, 276, -100, 292);
+        ctx.quadraticCurveTo(0, 305, 100, 292);
+        ctx.quadraticCurveTo(142, 276, 118, 248);
+        ctx.quadraticCurveTo(0, 226, -118, 248);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cream inner kurta / angarkha
+        const kurtaG = ctx.createLinearGradient(-60, 0, 60, 260);
+        kurtaG.addColorStop(0.0, '#f4ebd8');
+        kurtaG.addColorStop(0.65, '#dcd0bc');
+        kurtaG.addColorStop(1.0, '#b5a48e');
+        ctx.fillStyle = kurtaG;
+        ctx.beginPath();
+        ctx.moveTo(-58, 18 + breathe);
+        ctx.bezierCurveTo(-96, 120, -104, 198, -94, 256);
+        ctx.quadraticCurveTo(0, 268, 94, 256);
+        ctx.bezierCurveTo(104, 198, 96, 120, 58, 18 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        // Signature royal burgundy-plum choga robe (inspired by reference palette!)
+        const robeG = ctx.createLinearGradient(-136, 0, 126, 270);
+        robeG.addColorStop(0.0, '#8d2f5d');
+        robeG.addColorStop(0.45, '#651c3f');
+        robeG.addColorStop(1.0, '#320d22');
+        ctx.fillStyle = robeG;
+        ctx.beginPath();
+        ctx.moveTo(-40, 6 + breathe);
+        ctx.bezierCurveTo(-132, 34, -148, 136, -128, 264);
+        ctx.quadraticCurveTo(-84, 274, -40, 262);
+        ctx.bezierCurveTo(-52, 180, -32, 96, -18, 16 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(40, 6 + breathe);
+        ctx.bezierCurveTo(132, 34, 148, 136, 128, 264);
+        ctx.quadraticCurveTo(84, 274, 40, 262);
+        ctx.bezierCurveTo(52, 180, 32, 96, 18, 16 + breathe);
+        ctx.closePath();
+        ctx.fill();
+
+        // Gold woven brocade robe borders
+        ctx.strokeStyle = `rgba(218, 174, 88, ${0.78 * rimGlow})`;
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.moveTo(-20, 14 + breathe);
+        ctx.quadraticCurveTo(-54, 130, -44, 280);
+        ctx.moveTo(20, 14 + breathe);
+        ctx.quadraticCurveTo(54, 130, 44, 280);
+        ctx.stroke();
+
+        // Subtle silk fold highlights
+        ctx.strokeStyle = 'rgba(220, 126, 164, 0.25)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-78, 62 + breathe);
+        ctx.quadraticCurveTo(-102, 164, -84, 260);
+        ctx.moveTo(78, 62 + breathe);
+        ctx.quadraticCurveTo(102, 164, 84, 260);
+        ctx.stroke();
+
+        // Neck & dark indigo collar edge
+        ctx.fillStyle = '#c89b7e';
+        ctx.fillRect(-17, -24 + breathe, 34, 38);
+        ctx.strokeStyle = '#1b2c44';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.arc(0, 6 + breathe, 30, 0.25, Math.PI - 0.25);
+        ctx.stroke();
+
+        // Head
+        ctx.save();
+        ctx.translate(0, -76 + breathe);
+        ctx.rotate((0.08 - liftGaze * 0.14) * facing);
+
+        const faceG = ctx.createRadialGradient(12 * facing, -8, 6, 0, 0, 58);
+        faceG.addColorStop(0.0, '#eab994');
+        faceG.addColorStop(0.62, '#c88f6c');
+        faceG.addColorStop(1.0, '#8b5b44');
+        ctx.fillStyle = faceG;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 54, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Full serene rounded white beard & subtle warm smile
+        const beardG = ctx.createLinearGradient(0, 6, 0, 66);
+        beardG.addColorStop(0.0, '#f2efe9');
+        beardG.addColorStop(0.65, '#d9d3cb');
+        beardG.addColorStop(1.0, '#a69fa2');
+        ctx.fillStyle = beardG;
+        ctx.beginPath();
+        ctx.moveTo(-40, 12);
+        ctx.bezierCurveTo(-48, 48, -22, 68, 0, 68);
+        ctx.bezierCurveTo(22, 68, 48, 48, 40, 12);
+        ctx.quadraticCurveTo(22, 24, 0, 20);
+        ctx.quadraticCurveTo(-22, 24, -40, 12);
+        ctx.closePath();
+        ctx.fill();
+        // Gentle white moustache crest
+        ctx.strokeStyle = '#e8e2da';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-16, 22);
+        ctx.quadraticCurveTo(0, 15, 16, 22);
+        ctx.stroke();
+        // Tapered beard lines
+        ctx.strokeStyle = 'rgba(130, 122, 128, 0.35)';
+        ctx.lineWidth = 1.6;
+        for (let b = -20; b <= 20; b += 10) {
+          ctx.beginPath();
+          ctx.moveTo(b, 28);
+          ctx.quadraticCurveTo(b * 0.8, 46, b * 0.4, 60);
+          ctx.stroke();
+        }
+
+        // Wise gentle eyes & brows
+        const ex = 8 * facing;
+        ctx.strokeStyle = '#d4cdc6';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ex - 24, -14);
+        ctx.quadraticCurveTo(ex - 14, -19, ex - 5, -13);
+        ctx.moveTo(ex + 6, -13);
+        ctx.quadraticCurveTo(ex + 15, -19, ex + 25, -14);
+        ctx.stroke();
+
+        const eyeOpen = Math.max(0.12, 1 - blink);
+        ctx.fillStyle = '#1e1514';
+        ctx.beginPath();
+        ctx.ellipse(ex - 14, -3, 4.2, 3.6 * eyeOpen, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex + 15, -3, 4.2, 3.6 * eyeOpen, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (eyeOpen > 0.45) {
+          ctx.fillStyle = 'rgba(255,244,218,0.88)';
+          ctx.beginPath();
+          ctx.arc(ex - 12.5, -4.5, 1.3, 0, Math.PI * 2);
+          ctx.arc(ex + 16.5, -4.5, 1.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Iconic tall tapered dark indigo-slate Kulah cap (seated naturally above brows)
+        const capG = ctx.createLinearGradient(-46, -142, 46, -20);
+        capG.addColorStop(0.0, '#101829');
+        capG.addColorStop(0.55, '#1d2b44');
+        capG.addColorStop(1.0, '#0d1320');
+        ctx.fillStyle = capG;
+        ctx.beginPath();
+        ctx.moveTo(-48, -22);
+        ctx.quadraticCurveTo(-40, -96, -28, -140);
+        ctx.quadraticCurveTo(0, -154, 24, -136);
+        ctx.quadraticCurveTo(40, -90, 48, -22);
+        ctx.quadraticCurveTo(0, -32, -48, -22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = `rgba(218, 174, 88, ${0.42 * rimGlow})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-48, -22);
+        ctx.quadraticCurveTo(0, -32, 48, -22);
+        ctx.stroke();
+        ctx.restore();
+
+        // Expressive calm hand gesture connected cleanly with plum choga sleeve!
+        const gx = -84 - gesture * 26;
+        const gy = 148 - gesture * 44 + breathe;
+        ctx.strokeStyle = '#651c3f';
+        ctx.lineWidth = 36;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-58, 128 + breathe);
+        ctx.quadraticCurveTo(-68, gy + 24, gx + 18, gy + 12);
+        ctx.stroke();
+        ctx.fillStyle = '#efe5d4';
+        ctx.beginPath();
+        ctx.ellipse(gx + 16, gy + 10, 18, 14, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#dbb08e';
+        ctx.beginPath();
+        ctx.ellipse(gx, gy + 4, 21, 14, -0.35 - gesture * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Soft glowing spark at gesturing fingertip
+        if (gesture > 0.15) {
+          const sg = ctx.createRadialGradient(gx - 18, gy - 10, 2, gx - 18, gy - 10, 44);
+          sg.addColorStop(0, `rgba(255, 224, 146, ${0.65 * gesture})`);
+          sg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(gx - 18, gy - 10, 44, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Low carved wooden chowki desk with open aged Diwan book, brass inkwell,
+      // bamboo qalam quill & DIEGETIC AVS MARK #2 (embossed gold wax seal "AVS")
+      function drawDiwanDesk(x, y, scale, t, glow = 1.0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        // Wooden chowki table
+        ctx.fillStyle = '#2a1612';
+        ctx.beginPath();
+        ctx.moveTo(-165, 28);
+        ctx.lineTo(165, 28);
+        ctx.lineTo(195, 58);
+        ctx.lineTo(-195, 58);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#1b0d0b';
+        ctx.fillRect(-156, 58, 22, 68);
+        ctx.fillRect(134, 58, 22, 68);
+        ctx.strokeStyle = 'rgba(208, 158, 86, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-195, 58); ctx.lineTo(195, 58);
+        ctx.stroke();
+
+        // Open Diwan leather manuscript
+        ctx.fillStyle = '#4e1928';
+        ctx.beginPath();
+        ctx.moveTo(-104, 28);
+        ctx.lineTo(106, 28);
+        ctx.lineTo(122, 48);
+        ctx.lineTo(-118, 48);
+        ctx.closePath();
+        ctx.fill();
+
+        // Left & right ivory curled pages
+        ctx.fillStyle = '#efe2c4';
+        ctx.beginPath();
+        ctx.moveTo(-98, 26);
+        ctx.quadraticCurveTo(-50, 12, 0, 26);
+        ctx.lineTo(0, 42);
+        ctx.quadraticCurveTo(-50, 29, -108, 42);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#e8d7b4';
+        ctx.beginPath();
+        ctx.moveTo(0, 26);
+        ctx.quadraticCurveTo(50, 10, 98, 26);
+        ctx.lineTo(108, 42);
+        ctx.quadraticCurveTo(50, 28, 0, 42);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle poetry script ink strokes on pages
+        ctx.strokeStyle = 'rgba(66, 38, 28, 0.45)';
+        ctx.lineWidth = 1.5;
+        for (let r = 0; r < 3; r++) {
+          const ry = 24 + r * 5.2;
+          ctx.beginPath();
+          ctx.moveTo(-84, ry + 3);
+          ctx.quadraticCurveTo(-52, ry - 2, -16, ry + 3);
+          ctx.moveTo(16, ry + 3);
+          ctx.quadraticCurveTo(52, ry - 2, 84, ry + 3);
+          ctx.stroke();
+        }
+
+        // Diegetic AVS Mark #2: Crimson wax seal with embossed gold "AVS" on book margin
+        ctx.save();
+        ctx.translate(-86, 48);
+        ctx.fillStyle = '#8b1e2f';
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#d9ac5e';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#f5d287';
+        ctx.font = `700 8.5px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('AVS', 0, 0.5);
+        ctx.restore();
+
+        // Brass inkwell & resting bamboo qalam feather quill
+        ctx.fillStyle = '#8c6430';
+        ctx.beginPath();
+        ctx.ellipse(-132, 34, 15, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#181018';
+        ctx.beginPath();
+        ctx.ellipse(-132, 26, 8, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#d6a460';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-132, 26);
+        ctx.quadraticCurveTo(-152, -18, -164, -52);
+        ctx.stroke();
+
+        // Soft glowing chirag oil lamp on right corner
+        drawChirag(138, 28, 0.85, t, glow);
+        ctx.restore();
+      }
+
+      // Luminous golden palmistry lines on Iqbal's hand
+      function drawGlowingPalmLines(cx, cy, alpha, t, crackAmt = 0) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        const pulse = 0.78 + 0.22 * Math.sin(t * 4.5);
+        const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 82);
+        g.addColorStop(0.0, `rgba(255, 224, 132, ${0.42 * alpha * pulse})`);
+        g.addColorStop(0.55, `rgba(224, 128, 72, ${0.14 * alpha * pulse})`);
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 82, 0, Math.PI * 2);
+        ctx.fill();
+
+        const lines = [
+          [[-18, 26], [-8, 0], [16, -24]],
+          [[-24, 10], [-2, -6], [24, -12]],
+          [[-14, 28], [6, 10], [22, 2]]
+        ];
+        for (const [p0, p1, p2] of lines) {
+          ctx.strokeStyle = crackAmt > 0.2
+            ? `rgba(255, ${Math.round(lerp(220, 96, crackAmt))}, ${Math.round(lerp(132, 84, crackAmt))}, ${0.88 * alpha})`
+            : `rgba(255, 226, 142, ${0.88 * alpha})`;
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p0[0], p0[1]);
+          ctx.quadraticCurveTo(p1[0], p1[1], p2[0], p2[1]);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Close-up dramatic palm & dissolving golden-rose silhouette (Act Ib)
+      function drawPalmCloseUp(t) {
+        const u = clamp((t - 3.34) / (7.90 - 3.34), 0, 1);
+        const reach = smooth(clamp((t - 3.60) / 1.50, 0, 1));
+        const dissolve = smooth(clamp((t - 5.20) / 1.45, 0, 1));
+
+        // Soft warm bokeh lights behind
+        const bgGlow = ctx.createRadialGradient(540, 740, 60, 540, 740, 620);
+        bgGlow.addColorStop(0.0, 'rgba(246, 168, 86, 0.26)');
+        bgGlow.addColorStop(0.48, 'rgba(136, 48, 66, 0.16)');
+        bgGlow.addColorStop(1.0, 'rgba(12, 8, 18, 0)');
+        ctx.fillStyle = bgGlow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Luminous drifting golden-rose beloved silhouette right of hand
+        const formAlpha = clamp(1 - dissolve * 1.15, 0, 1);
+        const fx = 655 + dissolve * 95;
+        const fy = 735 - Math.sin(t * 1.8) * 10 - dissolve * 40;
+        if (formAlpha > 0.02) {
+          ctx.save();
+          ctx.translate(fx, fy);
+          const halo = ctx.createRadialGradient(0, -10, 10, 0, -10, 210);
+          halo.addColorStop(0.0, `rgba(255, 206, 166, ${0.42 * formAlpha})`);
+          halo.addColorStop(0.55, `rgba(208, 76, 102, ${0.18 * formAlpha})`);
+          halo.addColorStop(1.0, 'rgba(0,0,0,0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(0, -10, 210, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Flowing luminous ethereal silhouette (tapered, fades softly into mist!)
+          const bodyG = ctx.createLinearGradient(0, -135, 0, 235);
+          bodyG.addColorStop(0.0, `rgba(255, 228, 206, ${0.86 * formAlpha})`);
+          bodyG.addColorStop(0.45, `rgba(244, 194, 176, ${0.68 * formAlpha})`);
+          bodyG.addColorStop(0.82, `rgba(208, 118, 134, ${0.28 * formAlpha})`);
+          bodyG.addColorStop(1.0, 'rgba(208, 118, 134, 0)');
+          ctx.fillStyle = bodyG;
+
+          // Draped head & flowing shawl/dupatta silhouette
+          ctx.beginPath();
+          ctx.arc(0, -104, 38, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(-26, -134);
+          ctx.bezierCurveTo(-56, -110, -68, -20, -86, 128);
+          ctx.quadraticCurveTo(-96, 196, -78, 240);
+          ctx.lineTo(78, 240);
+          ctx.quadraticCurveTo(96, 196, 86, 128);
+          ctx.bezierCurveTo(68, -20, 56, -110, 26, -134);
+          ctx.quadraticCurveTo(0, -146, -26, -134);
+          ctx.closePath();
+          ctx.fill();
+
+          // Luminous gold rim shimmer tracing left shoulder faced by Iqbal's palm
+          ctx.strokeStyle = `rgba(255, 228, 162, ${0.72 * formAlpha})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-24, -132);
+          ctx.bezierCurveTo(-54, -106, -64, -18, -78, 108);
+          ctx.stroke();
+
+          // Graceful wind-swept dupatta silk ribbons (tapered curves)
+          ctx.strokeStyle = `rgba(242, 146, 166, ${0.62 * formAlpha})`;
+          ctx.lineWidth = 8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(14, -64);
+          ctx.bezierCurveTo(88, -32 + Math.sin(t * 2.5) * 18, 138, 28, 194, 4 + Math.cos(t * 2.2) * 20);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(255, 212, 168, ${0.42 * formAlpha})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(18, -48);
+          ctx.bezierCurveTo(74, -8 + Math.sin(t * 2.3 + 0.6) * 15, 118, 52, 168, 34 + Math.cos(t * 2.0) * 18);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Dissolving golden embers & crimson rose dust bursting on "chhoo loon" @ 5.25s
+        if (t > 5.18) {
+          const dt = t - 5.18;
+          for (const sp of DISSOLVE_SPARKS) {
+            const age = dt - sp.delay;
+            if (age <= 0 || age > sp.life) continue;
+            const p = age / sp.life;
+            const sx = 635 + sp.ox + sp.vx * easeOutCubic(p) + Math.sin(t * 4 + sp.phase) * 14;
+            const sy = 710 + sp.oy + sp.vy * p + 42 * p * p;
+            const a = (1 - p) * (1 - p * 0.4);
+            ctx.fillStyle = sp.kind === 'gold'
+              ? `rgba(255, 218, 128, ${a * 0.92})`
+              : `rgba(222, 92, 118, ${a * 0.85})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, sp.r * (1 - 0.35 * p), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Iqbal's stylized reaching forearm, ivory cuff, espresso shawl sleeve & luminous palm
+        ctx.save();
+        ctx.translate(310 + reach * 128, 865 - reach * 34);
+        ctx.rotate(-0.18 + reach * 0.08);
+
+        // Dark shawl sleeve
+        const slG = ctx.createLinearGradient(-280, -40, 20, 60);
+        slG.addColorStop(0, '#180e0e');
+        slG.addColorStop(1, '#34201c');
+        ctx.fillStyle = slG;
+        ctx.beginPath();
+        ctx.moveTo(-340, -10);
+        ctx.lineTo(-42, -32);
+        ctx.lineTo(-32, 62);
+        ctx.lineTo(-340, 120);
+        ctx.closePath();
+        ctx.fill();
+        // Gold embroidered cuff trim
+        ctx.strokeStyle = 'rgba(214, 166, 94, 0.55)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-48, -32); ctx.lineTo(-36, 60);
+        ctx.stroke();
+
+        // Ivory kurta cuff
+        ctx.fillStyle = '#e8dac2';
+        ctx.beginPath();
+        ctx.moveTo(-44, -28); ctx.lineTo(18, -22);
+        ctx.lineTo(22, 46); ctx.lineTo(-36, 54);
+        ctx.closePath();
+        ctx.fill();
+
+        // Upturned poetic palm silhouette with delicate tapered fingers + thumb
+        const palmG = ctx.createRadialGradient(66, 0, 12, 66, 8, 88);
+        palmG.addColorStop(0.0, '#f0c09c');
+        palmG.addColorStop(0.7, '#cb906c');
+        palmG.addColorStop(1.0, '#8d5b42');
+        ctx.fillStyle = palmG;
+        ctx.beginPath();
+        ctx.moveTo(14, -18);
+        ctx.quadraticCurveTo(68, -44, 132, -24);
+        ctx.quadraticCurveTo(154, -12, 136, 6);
+        ctx.quadraticCurveTo(116, 22, 82, 34);
+        ctx.quadraticCurveTo(42, 44, 16, 40);
+        ctx.closePath();
+        ctx.fill();
+        // Curved tapered fingers reaching toward the silhouette
+        ctx.strokeStyle = '#dfa983';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 9.5;
+        ctx.beginPath();
+        ctx.moveTo(106, -24); ctx.quadraticCurveTo(138, -32, 162, -36);
+        ctx.moveTo(116, -9); ctx.quadraticCurveTo(150, -14, 178, -14);
+        ctx.moveTo(108, 7); ctx.quadraticCurveTo(138, 6, 164, 4);
+        ctx.stroke();
+        ctx.lineWidth = 8.5;
+        ctx.beginPath();
+        ctx.moveTo(58, -28); ctx.quadraticCurveTo(80, -48, 102, -52);
+        ctx.stroke();
+
+        // Shimmering golden etched palm lines dimming softly after dissolve
+        const lineCrack = smooth(clamp((t - 4.95) / 1.1, 0, 1));
+        const lineAlpha = clamp(0.95 - dissolve * 0.45, 0.3, 1);
+        drawGlowingPalmLines(72, -2, lineAlpha, t, lineCrack * 0.85);
+        ctx.restore();
+
+        // Subtle fading caption cushion vignette at bottom
+        if (u < 0 || u > 1) return;
+      }
+
+      // Heavenly Act III: Golden destiny constellation & noble armless silhouette
+      function drawNaseebFinale(t) {
+        const revealHalo = smooth(clamp((t - 15.25) / 1.15, 0, 1));
+        const rippleT = t >= 16.25 ? (t - 16.25) / 1.65 : 0;
+
+        // Luminous crescent moon centered high above
+        drawCrescentMoon(540, 315, 1.05, 1.15 + revealHalo * 0.25, t);
+
+        // Sweeping multi-layered feathered moonlight column cascading to pilgrim
+        const beamBoost = 0.65 + 0.55 * revealHalo;
+        drawFeatheredShaft(540, 330, 140, 540, 1260, 520, '248, 214, 146', 0.28 * beamBoost);
+        drawFeatheredShaft(540, 330, 80, 540, 1200, 300, '255, 238, 194', 0.24 * beamBoost);
+
+        // Golden celestial crown arch of kismat constellation stars (raised cleanly above head!)
+        const pathPts = [
+          [540, 392], [386, 466], [322, 594], [404, 650], [540, 616],
+          [676, 650], [758, 594], [694, 466], [540, 392]
+        ];
+        const drawProgress = smooth(clamp((t - 12.25) / 2.25, 0, 1));
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 216, 126, ${0.42 + 0.34 * revealHalo})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([12, 10]);
+        ctx.lineDashOffset = -t * 36;
+        ctx.beginPath();
+        const maxSeg = Math.floor((pathPts.length - 1) * drawProgress);
+        for (let i = 0; i <= maxSeg; i++) {
+          const [px, py] = pathPts[i];
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Glowing constellation nodes
+        for (let i = 0; i <= maxSeg; i++) {
+          const [px, py] = pathPts[i];
+          const glow = ctx.createRadialGradient(px, py, 2, px, py, 22);
+          glow.addColorStop(0, 'rgba(255, 240, 188, 0.92)');
+          glow.addColorStop(1, 'rgba(255, 196, 92, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(px, py, 22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Seamless moonlit stone courtyard terrace extending smoothly to bottom edge (ZERO seam!)
+        const podG = ctx.createLinearGradient(0, 1106, 0, H + 80);
+        podG.addColorStop(0.00, '#322429');
+        podG.addColorStop(0.10, '#1f1621');
+        podG.addColorStop(0.28, '#100c18');
+        podG.addColorStop(0.60, '#090712');
+        podG.addColorStop(1.00, '#04040a');
+        ctx.fillStyle = podG;
+        ctx.beginPath();
+        ctx.moveTo(120, 1108);
+        ctx.lineTo(960, 1108);
+        ctx.lineTo(1180, 1280);
+        ctx.lineTo(1180, H + 120);
+        ctx.lineTo(-100, H + 120);
+        ctx.lineTo(-100, 1280);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle curved terrace moon-glow pool sheen beneath pilgrim
+        const sheen = ctx.createRadialGradient(540, 1126, 20, 540, 1180, 390);
+        sheen.addColorStop(0.0, `rgba(248, 208, 134, ${0.22 + 0.14 * revealHalo})`);
+        sheen.addColorStop(0.55, 'rgba(130, 88, 96, 0.08)');
+        sheen.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(0, 1108, W, 360);
+
+        // Subtle terrace rim gold shimmer
+        ctx.strokeStyle = `rgba(248, 206, 134, ${0.38 + 0.30 * revealHalo})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(120, 1108);
+        ctx.lineTo(960, 1108);
+        ctx.stroke();
+
+        // Soft diegetic AVS plinth mark carved faintly into illuminated terrace rim
+        ctx.fillStyle = `rgba(242, 206, 142, ${0.42 + 0.18 * revealHalo})`;
+        ctx.font = `600 15px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('A · V · S', 540, 1142);
+
+        // Expanding golden ripple on "jinke haath nahi hote" @ 16.25s
+        if (rippleT > 0 && rippleT < 1.15) {
+          const rad = 110 + easeOutCubic(clamp(rippleT, 0, 1)) * 420;
+          const ra = (1 - clamp(rippleT, 0, 1)) * 0.52;
+          ctx.strokeStyle = `rgba(255, 224, 148, ${ra})`;
+          ctx.lineWidth = 4 * (1 - clamp(rippleT, 0, 1)) + 1;
+          ctx.beginPath();
+          ctx.arc(540, 820, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Rotating celestial halo of stars crowning the noble armless figure
+        ctx.save();
+        ctx.translate(540, 815);
+        for (const hs of HALO_STARS) {
+          const ang = hs.ang + t * hs.speed;
+          const hx = Math.cos(ang) * hs.rad;
+          const hy = Math.sin(ang) * hs.rad * 0.92;
+          const tw = 0.52 + 0.48 * Math.sin(t * hs.twinkle + hs.phase);
+          const a = (0.28 + 0.68 * revealHalo) * tw;
+          ctx.fillStyle = `rgba(255, 232, 168, ${a})`;
+          ctx.beginPath();
+          ctx.arc(hx, hy, hs.r * (0.85 + 0.35 * revealHalo), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Noble draped silhouette with GRACEFUL EMPTY SLEEVES (hands absent —
+        // deeply dignified, poetic visual embodiment of "jinke haath nahi hote")
+        const breathe = Math.sin(t * 1.55) * 3.0;
+        ctx.save();
+        ctx.translate(540, 835 + breathe);
+
+        // Radiant warm back-aura framing head & shoulders
+        const aura = ctx.createRadialGradient(0, -100, 18, 0, -40, 260);
+        aura.addColorStop(0.0, `rgba(255, 226, 152, ${0.42 + 0.36 * revealHalo})`);
+        aura.addColorStop(0.45, `rgba(222, 144, 78, ${0.16 + 0.22 * revealHalo})`);
+        aura.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, -40, 260, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Contact shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 275, 118, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Long serene indigo-plum cloak with golden rim highlights & gently pinned empty sleeves
+        const cloakG = ctx.createLinearGradient(0, -55, 0, 275);
+        cloakG.addColorStop(0.0, '#2a223e');
+        cloakG.addColorStop(0.55, '#19142a');
+        cloakG.addColorStop(1.0, '#0d0a18');
+        ctx.fillStyle = cloakG;
+        ctx.beginPath();
+        ctx.moveTo(-46, -24);
+        ctx.bezierCurveTo(-112, 14, -120, 128, -110, 274);
+        ctx.lineTo(110, 274);
+        ctx.bezierCurveTo(120, 128, 112, 14, 46, -24);
+        ctx.closePath();
+        ctx.fill();
+
+        // Empty draped sleeve folds tucked softly along torso sides (no hands!)
+        ctx.strokeStyle = `rgba(250, 214, 144, ${0.55 + 0.35 * revealHalo})`;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(-46, -24);
+        ctx.bezierCurveTo(-110, 16, -118, 126, -108, 268);
+        ctx.moveTo(46, -24);
+        ctx.bezierCurveTo(110, 16, 118, 126, 108, 268);
+        ctx.stroke();
+
+        // Soft inner shawl curve indicating serene folded empty sleeves
+        ctx.strokeStyle = 'rgba(214, 174, 112, 0.35)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-48, 24);
+        ctx.quadraticCurveTo(-82, 92, -62, 148);
+        ctx.moveTo(48, 24);
+        ctx.quadraticCurveTo(82, 92, 62, 148);
+        ctx.stroke();
+
+        // Dignified rim-lit head framed cleanly by soft dark hair silhouette
+        ctx.fillStyle = '#1d192b';
+        ctx.beginPath();
+        ctx.arc(0, -96, 44, Math.PI * 0.92, Math.PI * 2.08);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#d4a380';
+        ctx.beginPath();
+        ctx.ellipse(0, -86, 38, 45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Swept dark hair crest seamlessly meeting scalp
+        ctx.fillStyle = '#1d192b';
+        ctx.beginPath();
+        ctx.moveTo(-40, -94);
+        ctx.bezierCurveTo(-42, -138, 42, -138, 40, -94);
+        ctx.quadraticCurveTo(18, -112, -2, -110);
+        ctx.quadraticCurveTo(-22, -112, -40, -94);
+        ctx.closePath();
+        ctx.fill();
+        // Rim highlight kissing outer edge of dark hair crown
+        ctx.strokeStyle = `rgba(255, 232, 170, ${0.78 + 0.18 * revealHalo})`;
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.arc(0, -96, 45, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        // Soft serene closed eyes tilted slightly skyward
+        ctx.strokeStyle = '#33201b';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-18, -94); ctx.quadraticCurveTo(-11, -99, -4, -94);
+        ctx.moveTo(4, -94); ctx.quadraticCurveTo(11, -99, 18, -94);
+        ctx.stroke();
+        // Peaceful gentle smile
+        ctx.strokeStyle = 'rgba(116, 62, 48, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-7, -69); ctx.quadraticCurveTo(0, -64, 7, -69);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Drifting golden dust motes & crimson rose petals
+      function drawAtmosphereParticles(t, speedScale = 1.0, roseStrength = 0.65) {
+        // Golden ambient motes
+        for (let i = 0; i < DUST_MOTES.length; i++) {
+          const d = DUST_MOTES[i];
+          const px = (d.x + t * d.vx * speedScale + Math.sin(t * 0.9 + d.phase) * 18 + W * 2) % W;
+          const py = (d.y + t * d.vy * speedScale + H * 2) % H;
+          const tw = 0.65 + 0.35 * Math.sin(t * 2.1 + d.phase);
+          ctx.fillStyle = d.gold
+            ? `rgba(255, 214, 130, ${d.alpha * tw})`
+            : `rgba(244, 232, 214, ${d.alpha * 0.65 * tw})`;
+          ctx.beginPath();
+          ctx.arc(px, py, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Rose petals drifting diagonally in night wind
+        for (let i = 0; i < PETALS.length; i++) {
+          const p = PETALS[i];
+          const px = (p.x + t * p.vx * speedScale + Math.sin(t * 1.3 + p.phase) * p.sway + W * 3) % (W + 120) - 60;
+          const py = (p.y + t * p.vy * speedScale + H * 2) % (H + 100) - 50;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(p.rot + t * p.vrot * speedScale);
+          ctx.fillStyle = p.hue;
+          ctx.globalAlpha = p.alpha * roseStrength;
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size);
+          ctx.bezierCurveTo(p.size * 0.85, -p.size * 0.35, p.size * 0.72, p.size * 0.72, 0, p.size);
+          ctx.bezierCurveTo(-p.size * 0.72, p.size * 0.72, -p.size * 0.85, -p.size * 0.35, 0, -p.size);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Color lerp helper for clean hex blends
+      function lerpColor(hexA, hexB, u) {
+        const t = clamp(u, 0, 1);
+        const a = parseInt(hexA.slice(1), 16);
+        const b = parseInt(hexB.slice(1), 16);
+        const r = Math.round(lerp((a >> 16) & 255, (b >> 16) & 255, t));
+        const g = Math.round(lerp((a >> 8) & 255, (b >> 8) & 255, t));
+        const bl = Math.round(lerp(a & 255, b & 255, t));
+        return `rgb(${r},${g},${bl})`;
+      }
+
+      // =====================================================================
+      // Safe-Zone Poetic Typography & Word Highlight Renderer
+      // Safe zone: x=540 center (width <= 760 -> 160..920 clear of IG icons)
+      //            y=1185..1405 (well above IG bottom handle/caption @ 1520+)
+      // ZERO overlapping fadeEnv lyric windows!
+      // =====================================================================
+      function drawCaptionBlock(t) {
+        // Subtle feathered bottom gradient cushion behind lyric zone when any caption is active
+        const anyAlpha = Math.max(
+          t >= 0.0 && t <= 3.34 ? 1 : 0,
+          fadeEnv(t, 4.38, 5.88, 0.10, 0.14),
+          fadeEnv(t, 6.68, 7.90, 0.10, 0.14),
+          fadeEnv(t, 8.74, 11.60, 0.12, 0.16),
+          fadeEnv(t, 12.60, 14.62, 0.12, 0.16),
+          fadeEnv(t, 15.42, 17.16, 0.12, 0.18)
+        );
+        if (anyAlpha <= 0.01) return;
+
+        const cush = ctx.createRadialGradient(540, 1300, 40, 540, 1300, 480);
+        cush.addColorStop(0.0, `rgba(6, 6, 14, ${0.68 * anyAlpha})`);
+        cush.addColorStop(0.62, `rgba(6, 6, 14, ${0.32 * anyAlpha})`);
+        cush.addColorStop(1.0, 'rgba(6, 6, 14, 0)');
+        ctx.fillStyle = cush;
+        ctx.fillRect(0, 1060, W, 520);
+
+        // Helper for delicate tracked speaker attribution above lyrics
+        const drawSpeakerTag = (label, alpha, accentHex) => {
+          if (alpha <= 0.01) return;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = accentHex;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(395, 1196); ctx.lineTo(445, 1196);
+          ctx.moveTo(635, 1196); ctx.lineTo(685, 1196);
+          ctx.stroke();
+          ctx.fillStyle = accentHex;
+          ctx.font = `600 22px ${SANS}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, 540, 1196);
+          ctx.restore();
+        };
+
+        // Helper for crisp shadow-backed serif lyric line
+        const drawLine = (text, y, alpha, size = 54, color = '#fbf1de', italic = false) => {
+          if (alpha <= 0.01) return;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = `${italic ? 'italic ' : ''}600 ${size}px ${SERIF}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
+          ctx.shadowBlur = 18;
+          ctx.shadowOffsetY = 3;
+          ctx.fillStyle = color;
+          ctx.fillText(text, 540, y);
+          ctx.restore();
+        };
+
+        // -----------------------------------------------------------------
+        // 1) 0.000 - 3.340s (Allama Iqbal — INSTANT FULL OPACITY @ t=0.0s!)
+        // -----------------------------------------------------------------
+        if (t >= 0.0 && t <= 3.34) {
+          const out = t > 3.16 ? smooth((3.34 - t) / 0.18) : 1.0;
+          drawSpeakerTag('ALLAMA IQBAL', out * 0.92, '#f0be70');
+          // Scroll-stopper hook line immediately readable at t = 0.0s
+          drawLine('Mere haathon ki lakeeron mein', 1264, out, 46, '#fff5e2', false);
+          // Second clause lights up cleanly on "yeh aib hai, Ghalib" @ 2.00s
+          const l2 = t >= 1.98 ? smooth((t - 1.98) / 0.14) * out : 0;
+          drawLine('yeh aib hai, Ghalib…', 1336, l2, 54, '#f8be72', true);
+        }
+
+        // PAUSE 1: 3.340 - 4.380s (TEXT-FREE)
+
+        // -----------------------------------------------------------------
+        // 2) 4.380 - 5.880s (Allama Iqbal)
+        // -----------------------------------------------------------------
+        const a2 = fadeEnv(t, 4.38, 5.88, 0.10, 0.14);
+        if (a2 > 0) {
+          drawSpeakerTag('ALLAMA IQBAL', a2 * 0.85, '#f0be70');
+          drawLine('Main jis shakhs ko', 1264, a2, 52, '#fff5e2', false);
+          const l2 = t >= 5.20 ? smooth((t - 5.20) / 0.10) * a2 : 0;
+          drawLine('chhoo loon,', 1338, l2, 58, '#f6a882', true);
+        }
+
+        // PAUSE 2: 5.880 - 6.680s (TEXT-FREE)
+
+        // -----------------------------------------------------------------
+        // 3) 6.680 - 7.900s (Allama Iqbal)
+        // -----------------------------------------------------------------
+        const a3 = fadeEnv(t, 6.68, 7.90, 0.10, 0.14);
+        if (a3 > 0) {
+          drawSpeakerTag('ALLAMA IQBAL', a3 * 0.85, '#f0be70');
+          drawLine('phir woh mera', 1264, a3, 52, '#f9e8d2', false);
+          const l2 = t >= 7.18 ? smooth((t - 7.18) / 0.10) * a3 : 0;
+          drawLine('nahi rehta.', 1338, l2, 60, '#e58e88', true);
+        }
+
+        // PAUSE 3: 7.900 - 8.740s (TEXT-FREE — speaker transition pan!)
+
+        // -----------------------------------------------------------------
+        // 4) 8.740 - 11.600s (Mirza Ghalib)
+        // -----------------------------------------------------------------
+        const a4 = fadeEnv(t, 8.74, 11.60, 0.12, 0.16);
+        if (a4 > 0) {
+          drawSpeakerTag('MIRZA GHALIB', a4 * 0.92, '#e4b3c8');
+          drawLine('Haathon ki lakeeron par', 1264, a4, 50, '#fff5e4', false);
+          const l2 = t >= 10.18 ? smooth((t - 10.18) / 0.14) * a4 : 0;
+          drawLine('mat ja, ae Iqbal…', 1338, l2, 56, '#f6c87a', true);
+        }
+
+        // PAUSE 4: 11.600 - 12.600s (TEXT-FREE — camera tilts to stars!)
+
+        // -----------------------------------------------------------------
+        // 5) 12.600 - 14.620s (Mirza Ghalib)
+        // -----------------------------------------------------------------
+        const a5 = fadeEnv(t, 12.60, 14.62, 0.12, 0.16);
+        if (a5 > 0) {
+          drawSpeakerTag('MIRZA GHALIB', a5 * 0.85, '#f2ca7e');
+          drawLine('Naseeb unke bhi', 1264, a5, 54, '#fff6e4', false);
+          const l2 = t >= 13.78 ? smooth((t - 13.78) / 0.14) * a5 : 0;
+          drawLine('hote hain,', 1338, l2, 58, '#f8d284', true);
+        }
+
+        // PAUSE 5: 14.620 - 15.420s (TEXT-FREE — hush before final truth)
+
+        // -----------------------------------------------------------------
+        // 6) 15.420 - 17.160s (Mirza Ghalib — Punchline Finale)
+        // -----------------------------------------------------------------
+        const a6 = fadeEnv(t, 15.42, 17.16, 0.12, 0.18);
+        if (a6 > 0) {
+          drawSpeakerTag('MIRZA GHALIB', a6 * 0.90, '#f4cf84');
+          drawLine('jinke haath', 1264, a6, 56, '#fff7e8', false);
+          const l2 = t >= 16.26 ? smooth((t - 16.26) / 0.14) * a6 : 0;
+          drawLine('nahi hote.', 1338, l2, 66, '#ffd47e', true);
+        }
+
+        // OUTRO: 17.160 - 17.961s (TEXT-FREE)
+      }
+
+      // Deterministic eye blink pulses
+      function blinkAt(t, times) {
+        for (const bt of times) {
+          const d = Math.abs(t - bt);
+          if (d < 0.11) return smooth(1 - d / 0.11);
+        }
+        return 0;
+      }
+
+      // Rising golden ink-sparks lifting from Ghalib's diwan into the stars
+      function drawRisingInkSparks(t, startT, xBase, yBase, strength = 1.0) {
+        if (t < startT) return;
+        const dt = t - startT;
+        for (const sp of INK_RISERS) {
+          const age = dt - sp.delay;
+          if (age <= 0) continue;
+          const sx = xBase + sp.ox + Math.sin(age * sp.freq + sp.phase) * 32 + sp.drift * (age * 0.28);
+          const sy = yBase + sp.oy - age * sp.vy;
+          if (sy < -40) continue;
+          const a = clamp(strength * (1 - age / 4.2), 0, 1);
+          const g = ctx.createRadialGradient(sx, sy, 0.8, sx, sy, sp.r * 3.8);
+          g.addColorStop(0, `rgba(255, 232, 162, ${0.88 * a})`);
+          g.addColorStop(1, 'rgba(255, 192, 86, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sp.r * 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // =====================================================================
+      // MAIN DETERMINISTIC RENDERER
+      // =====================================================================
+      function renderFrame(rawT) {
+        const t = clamp(Number.isFinite(rawT) ? rawT : 0, 0, DURATION);
+
+        // Soft filmic vignette finish helper
+        ctx.clearRect(0, 0, W, H);
+
+        // -------------------------------------------------------------------
+        // SCENE PHASE CROSS-BLEND WEIGHTS (continuous location, silky cuts!)
+        //   Phase A (0.00 - 3.65): Wide establishing haveli verandah (Iqbal + Ghalib)
+        //   Phase B (3.35 - 7.35): Close-up palm + dissolving silhouette
+        //   Phase C (6.75 - 12.15): Haveli pan -> Ghalib portrait & rising diwan ink
+        //   Phase D (11.55 - 17.96): Tilt up into crescent moon & armless naseeb silhouette
+        // -------------------------------------------------------------------
+        if (t < 3.65) {
+          // ACT I: Full bright-focal-on-dark scroll-stopper right at t = 0.000s!
+          const push = easeInOutSine(t / 3.65);
+          const zoom = 1.0 + push * 0.065;
+          const camX = lerp(0, -52, push);
+          const camY = lerp(0, -24, push);
+
+          ctx.save();
+          ctx.translate(W / 2 + camX, H / 2 + camY);
+          ctx.scale(zoom, zoom);
+          ctx.translate(-W / 2, -H / 2);
+
+          drawSky(t, 0, 0.34);
+          drawCrescentMoon(720, 470, 0.88, 1.12, t);
+          drawFeatheredShaft(540, 420, 120, 480, 1300, 490, '246, 206, 134', 0.16);
+          drawMughalArch(t, 1.05);
+          drawCourtyardAndPool(t, 540, 1.0);
+          drawHangingLantern(540, 290, 96, 1.05, t, 1.15, true);
+
+          // Both legendary poets framed cleanly in warm candlelit dialogue
+          const palmRaise = smooth(clamp((t - 1.25) / 0.72, 0, 1));
+          const palmCrack = smooth(clamp((t - 2.25) / 0.65, 0, 1));
+          drawIqbal(280, 818, 1.02, t, {
+            lookDown: 0.25 + 0.15 * palmRaise,
+            palmRaise: palmRaise * 0.65,
+            crack: palmCrack,
+            blink: blinkAt(t, [1.85]),
+            rimGlow: 1.08
+          });
+          drawGhalib(812, 828, 0.98, t, {
+            blink: blinkAt(t, [2.75]),
+            rimGlow: 0.92,
+            facing: -1
+          });
+          drawDiwanDesk(540, 1025, 0.96, t, 1.0);
+          drawAtmosphereParticles(t, 1.0, 0.62);
+          ctx.restore();
+        } else if (t < 7.10) {
+          // ACT Ib / Ic: Emotional close-up palm -> beloved silhouette dissolves -> empty hand
+          const enter = smooth(clamp((t - 3.35) / 0.55, 0, 1));
+          const exitPull = smooth(clamp((t - 6.38) / 0.72, 0, 1));
+          const zoom = 1.04 + Math.sin(clamp((t - 3.65) / 3.45, 0, 1) * Math.PI) * 0.05;
+
+          ctx.save();
+          ctx.translate(W / 2, H / 2);
+          ctx.scale(zoom, zoom);
+          ctx.translate(-W / 2, -H / 2);
+
+          drawSky(t, 0.05, 0.22);
+          drawCrescentMoon(680, 380, 0.76, 0.92, t);
+          drawFeatheredShaft(670, 360, 110, 500, 1280, 480, '246, 178, 116', 0.18);
+          drawMughalArch(t, 0.80);
+          drawCourtyardAndPool(t, 610, 0.75);
+          drawHangingLantern(300, 220, 110, 0.92, t, 0.88 - exitPull * 0.25, true);
+
+          // Cross-blend palm close-up over moody blurred-feel darkened hall
+          ctx.fillStyle = 'rgba(10, 7, 15, 0.42)';
+          ctx.fillRect(-120, -60, W + 240, H + 120);
+          drawPalmCloseUp(t);
+          drawAtmosphereParticles(t, 1.32, 0.95);
+          ctx.restore();
+
+          // Silky cross-fade on entry from Act I (prevents hard jump)
+          if (t < 4.10) {
+            const fadeBack = 1 - smooth((t - 3.65) / 0.45);
+            if (fadeBack > 0.01) {
+              ctx.save();
+              ctx.globalAlpha = fadeBack;
+              drawSky(t, 0, 0.34);
+              drawCrescentMoon(720, 470, 0.88, 1.12, t);
+              drawMughalArch(t, 1.05);
+              drawCourtyardAndPool(t, 540, 1.0);
+              drawHangingLantern(540, 290, 96, 1.05, t, 1.15, true);
+              drawIqbal(280, 818, 1.02, t, { palmRaise: 0.65, crack: 1, rimGlow: 1.08 });
+              drawGhalib(812, 828, 0.98, t, { rimGlow: 0.92 });
+              drawDiwanDesk(540, 1025, 0.96, t, 1.0);
+              ctx.restore();
+            }
+          }
+        } else if (t < 12.15) {
+          // ACT II: Continuous pan across pool to Mirza Ghalib & rising golden ink-sparks
+          const panU = easeInOutCubic(clamp((t - 7.10) / 1.55, 0, 1));
+          const pushU = smooth(clamp((t - 8.65) / 2.85, 0, 1));
+          const tiltOut = easeInCubic(clamp((t - 11.45) / 0.70, 0, 1));
+
+          const camX = lerp(95, -135, panU) + lerp(0, -18, pushU);
+          const camY = lerp(0, -28, pushU) + tiltOut * 290;
+          const zoom = 1.04 + pushU * 0.14;
+
+          ctx.save();
+          ctx.translate(W / 2 + camX, H / 2 + camY);
+          ctx.scale(zoom, zoom);
+          ctx.translate(-W / 2, -H / 2);
+
+          drawSky(t, 0.08 + tiltOut * 0.45, 0.36);
+          drawCrescentMoon(718, 456 - tiltOut * 60, 0.90, 1.14, t);
+          drawFeatheredShaft(540, 400, 130, 740, 1280, 500, '248, 198, 118', 0.19);
+          drawMughalArch(t, 1.02);
+          drawCourtyardAndPool(t, 560, 0.98);
+          drawHangingLantern(540, 286, 102, 1.04, t, 1.18, true);
+
+          // Iqbal receding peacefully left in silhouette shadow during the turn
+          drawIqbal(240, 825, 0.96, t, {
+            lookDown: 0.55,
+            rimGlow: 0.42
+          });
+
+          // Hero Mirza Ghalib illuminated in warm plum-gold lantern glow!
+          const gGesture = smooth(clamp((t - 10.12) / 0.65, 0, 1)) * (1 - 0.3 * smooth(clamp((t - 11.1) / 0.6, 0, 1)));
+          const gLift = smooth(clamp((t - 8.20) / 0.75, 0, 1));
+          drawGhalib(745, 816, 1.10, t, {
+            blink: blinkAt(t, [9.25, 11.05]),
+            gesture: gGesture,
+            liftGaze: gLift,
+            rimGlow: 1.24,
+            facing: -1
+          });
+          drawDiwanDesk(540, 1024, 1.02, t, 1.22);
+
+          // Golden ink-threads rising upward from the open Diwan on "lakeeron" @ 9.40s
+          drawRisingInkSparks(t, 9.35, 540, 1015, 1.05);
+          drawAtmosphereParticles(t, 0.92, 0.52);
+          ctx.restore();
+        } else {
+          // ACT III: Celestial Tilt-Up -> Golden Kismat Constellations & Noble Armless Silhouette
+          const arrive = easeOutCubic(clamp((t - 12.15) / 0.85, 0, 1));
+          const zoom = 1.0 + smooth(clamp((t - 12.15) / 5.81, 0, 1)) * 0.08;
+          const driftY = lerp(120, 0, arrive);
+
+          ctx.save();
+          ctx.translate(W / 2, H / 2 + driftY);
+          ctx.scale(zoom, zoom);
+          ctx.translate(-W / 2, -H / 2);
+
+          const skyWarmth = lerp(0.18, 0.44, smooth(clamp((t - 15.2) / 1.6, 0, 1)));
+          drawSky(t, 0.42, skyWarmth);
+
+          // Subtle receding cypress & arch frame silhouettes on far left/right
+          drawCypress(88, 1280, 48, 430, t, 0.3);
+          drawCypress(992, 1280, 52, 460, t, 2.1);
+
+          drawNaseebFinale(t);
+          drawAtmosphereParticles(t, lerp(0.85, 0.45, smooth(clamp((t - 14.5) / 1.2, 0, 1))), 0.48);
+          ctx.restore();
+        }
+
+        // Subtle atmospheric film vignette (edges softly darkened — NOT black borders!)
+        const vig = ctx.createRadialGradient(W / 2, H * 0.46, 360, W / 2, H * 0.5, 1180);
+        vig.addColorStop(0.0, 'rgba(0,0,0,0)');
+        vig.addColorStop(0.72, 'rgba(6,4,14,0.16)');
+        vig.addColorStop(1.0, 'rgba(4,3,10,0.48)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle film grain texture for cinema richness
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        const pat = ctx.createPattern(grainCanvas, 'repeat');
+        if (pat) {
+          ctx.fillStyle = pat;
+          ctx.fillRect(0, 0, W, H);
+        }
+        ctx.restore();
+
+        // Crisp Instagram-safe-zone poetic captions (drawn above atmosphere, text-free in pauses)
+        drawCaptionBlock(t);
+      }
+
+      // Deterministic Playwright / pipeline hooks
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+
+      // Render instant scroll-stopper hero poster frame at t = 0.0s immediately!
+      renderFrame(0);
+    })();
+  </script>
+</body>
+</html>
