@@ -1,0 +1,2555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phir Nahi Baste — AVS Alfaaz</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #090206; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas#c {
+      width: auto; height: 100vh; max-width: 100vw;
+      aspect-ratio: 9 / 16; display: block; background: #090206;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <script>
+    (() => {
+      'use strict';
+
+      // =====================================================================
+      // AVS ALFAAZ — phir_nahi_baste.mp3 (Exact Duration: 21.931250s)
+      // Full-bleed 1080x1920 @ 30fps, zero external assets, pure deterministic.
+      // Voice: Deep male poetry (Jaun Elia x Mirza Ghalib)
+      // Mood: Wine-dark burgundy haveli night, moonlit courtyard, antique candle
+      //       gold, withered crimson roses, cracked glass heart, marble qabr.
+      //
+      // Second-by-Second Timeline (Whisper words + 0.25s/0.10s RMS verified):
+      //   0.000 -  2.380s | Act I  : Sacchi mohabbat toh sirf / ek baar hoti hai...
+      //                              Twin brass candles on stone parapet beside
+      //                              open leather diwan & AVS crimson wax seal.
+      //   2.420 -  3.340s | Act Ia : ...dobara nahi.
+      //                              Wind gust sweeps petals; second candle snuffs
+      //                              into a curly bezier smoke ribbon.
+      //   3.520 -  5.620s | Act Ib : Isi par Jaun Elia sahab / likhte hain ke—
+      //                              Diwan page gently turns with curled highlight.
+      //   5.620 -  6.120s | Pause  : Dramatic hush (RMS 0.0342) — text-free.
+      //                              Camera glides down into quiet alcove.
+      //   6.120 -  8.280s | Act II : Kya baat hai, / bade chup-chaap baithe ho
+      //                              Silent tall rounded-coat figure under brass
+      //                              Mughal lantern (etched A · V · S glass);
+      //                              warm tea wisp rises, soft eye blink @ 7.1s.
+      //   8.280 -  8.540s | Pause  : Breath hush (RMS 0.0370) — text-free.
+      //   8.540 - 10.000s | Act IIa: Koi baat dil par / lag gayi hai...
+      //                              Crimson petal drifts onto his coat shoulder;
+      //                              feathered moonlit shaft narrows softly.
+      //  10.040 - 11.820s | Act IIb: ...ya kahin dil / laga baithe ho?
+      //                              Distant courtyard lantern gently dims out;
+      //                              faint rim-lit tear highlight @ 11.24s.
+      //  11.820 - 12.220s | Pause  : Transition hush (RMS 0.0233) — text-free.
+      //                              Camera pans across shimmering reflecting pool.
+      //  12.220 - 14.360s | Act III: Isi par Mirza Ghalib sahab / likhte hain ke—
+      //                              Weathered rose pavilion & mossy plinth with
+      //                              translucent crimson glass heart-lantern.
+      //  14.360 - 14.820s | Pause  : Suspended breath (RMS 0.0337) — text-free.
+      //                              Falling petals pause softly in still air.
+      //  14.820 - 17.340s | Act IIIb: Phir nahi baste wo dil / jo ek baar ujad jaaye
+      //                              Kintsugi-gold cracks web across glass heart;
+      //                              @ 16.66s shards & glowing embers drift loose.
+      //  17.340 - 17.760s | Pause  : Final hush (RMS 0.0306) — text-free.
+      //                              Embers settle softly toward courtyard floor.
+      //  17.760 - 20.620s | Act IV : Qabr kitni bhi saja lo, / koi zinda nahi hota.
+      //                              Crane down onto garlanded white-slate marble
+      //                              qabr framed by weeping willow & 7 clay diyas.
+      //                              AVS chiseled into weathered plinth.
+      //                              @ 19.10s diyas dim one by one; solitary
+      //                              golden spark rises and dissolves @ 20.50s.
+      //  20.620 - 21.931s | Outro  : Music bed lingers (RMS 0.10-0.14) — text-free.
+      //                              Quiet moonlit pool reflection & slow petals.
+      //
+      // Diegetic AVS Marks (inside physical scene objects only):
+      //   1. Embossed gold monogram on crimson wax seal of leather diwan ("AVS")
+      //   2. Frosted glass etch on swaying octagonal brass lantern ("A · V · S")
+      //   3. Chiseled mason mark on lower marble qabr plinth ("AVS")
+      // =====================================================================
+
+      const W = 1080;
+      const H = 1920;
+      const DURATION = 21.931250;
+
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif';
+      const SANS = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+
+      // Exact 0.25s RMS energy envelope extracted from phir_nahi_baste.mp3 (88 buckets)
+      const RMS_ENV = [
+        0.0899, 0.1952, 0.1562, 0.1373, 0.1286, 0.1463, 0.1917, 0.1372,
+        0.1822, 0.1043, 0.1288, 0.2123, 0.1354, 0.1054, 0.0893, 0.1295,
+        0.1692, 0.1757, 0.1369, 0.1504, 0.1188, 0.1258, 0.1502, 0.0566,
+        0.1319, 0.1686, 0.1242, 0.1817, 0.1711, 0.0888, 0.1665, 0.1385,
+        0.1646, 0.0980, 0.1130, 0.1380, 0.1397, 0.1409, 0.1735, 0.1406,
+        0.1663, 0.2022, 0.1301, 0.1613, 0.1844, 0.1291, 0.1477, 0.1170,
+        0.0426, 0.1118, 0.1430, 0.1546, 0.1725, 0.1306, 0.1251, 0.1199,
+        0.1193, 0.1335, 0.0395, 0.1521, 0.1734, 0.1440, 0.1764, 0.1719,
+        0.1703, 0.1338, 0.2063, 0.1739, 0.1626, 0.1382, 0.0381, 0.1410,
+        0.1143, 0.1393, 0.1349, 0.1506, 0.1320, 0.1024, 0.1347, 0.1499,
+        0.1128, 0.1006, 0.1527, 0.0298, 0.1170, 0.1202, 0.1022, 0.1427
+      ];
+
+      // Pure deterministic math helpers
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const smooth = (u) => {
+        const x = clamp(u, 0, 1);
+        return x * x * (3 - 2 * x);
+      };
+      const easeOutCubic = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const easeInCubic = (u) => {
+        const x = clamp(u, 0, 1);
+        return x * x * x;
+      };
+      const easeInOutSine = (u) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(u, 0, 1));
+      const easeOutQuint = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 5);
+      const fadeEnv = (t, s, e, fin = 0.18, fout = 0.20) => {
+        if (t < s || t > e) return 0;
+        return Math.min(smooth((t - s) / fin), smooth((e - t) / fout));
+      };
+
+      const mixRGB = (a, b, u) => {
+        const f = clamp(u, 0, 1);
+        return [
+          Math.round(lerp(a[0], b[0], f)),
+          Math.round(lerp(a[1], b[1], f)),
+          Math.round(lerp(a[2], b[2], f))
+        ];
+      };
+      const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${clamp(a, 0, 1).toFixed(4)})`;
+
+      function sampleRMS(t) {
+        const pos = clamp(t / 0.25, 0, RMS_ENV.length - 1);
+        const i = Math.floor(pos);
+        const j = Math.min(RMS_ENV.length - 1, i + 1);
+        return lerp(RMS_ENV[i], RMS_ENV[j], pos - i);
+      }
+
+      // Seeded Mulberry32 PRNG (deterministic every render)
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let z = Math.imul(a ^ (a >>> 15), 1 | a);
+          z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z;
+          return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const rng = mulberry32(202701021);
+
+      // Offscreen crescent moon with true destination-out cutout
+      const MOON_SIZE = 280;
+      const moonCanvas = document.createElement('canvas');
+      moonCanvas.width = MOON_SIZE;
+      moonCanvas.height = MOON_SIZE;
+      {
+        const mctx = moonCanvas.getContext('2d');
+        const cx = MOON_SIZE / 2;
+        const cy = MOON_SIZE / 2;
+        const r = 74;
+        const mg = mctx.createRadialGradient(cx - 18, cy - 16, 8, cx, cy, r);
+        mg.addColorStop(0.0, '#fff7e6');
+        mg.addColorStop(0.55, '#f4dfc4');
+        mg.addColorStop(1.0, '#cfa98b');
+        mctx.fillStyle = mg;
+        mctx.beginPath();
+        mctx.arc(cx, cy, r, 0, Math.PI * 2);
+        mctx.fill();
+
+        // Subtle lunar surface mottling before cutout
+        const mrng = mulberry32(99117);
+        mctx.save();
+        mctx.globalCompositeOperation = 'source-atop';
+        for (let i = 0; i < 16; i++) {
+          const px = cx + (mrng() - 0.5) * r * 1.4;
+          const py = cy + (mrng() - 0.5) * r * 1.4;
+          const pr = 6 + mrng() * 18;
+          mctx.fillStyle = `rgba(145, 98, 78, ${0.06 + mrng() * 0.08})`;
+          mctx.beginPath();
+          mctx.arc(px, py, pr, 0, Math.PI * 2);
+          mctx.fill();
+        }
+        // True transparent crescent cutout (explicit opaque fillStyle!)
+        mctx.globalCompositeOperation = 'destination-out';
+        mctx.fillStyle = '#000000';
+        mctx.beginPath();
+        mctx.arc(cx + 30, cy - 16, r * 0.87, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.restore();
+      }
+
+      // Offscreen subtle paper/film grain tile (256x256 deterministic)
+      const GRAIN_SIZE = 256;
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = GRAIN_SIZE;
+      grainCanvas.height = GRAIN_SIZE;
+      {
+        const gctx = grainCanvas.getContext('2d');
+        const img = gctx.createImageData(GRAIN_SIZE, GRAIN_SIZE);
+        const grng = mulberry32(552109);
+        for (let i = 0; i < img.data.length; i += 4) {
+          const v = 128 + (grng() - 0.5) * 90;
+          img.data[i] = v;
+          img.data[i + 1] = v * 0.96;
+          img.data[i + 2] = v * 0.94;
+          img.data[i + 3] = 16;
+        }
+        gctx.putImageData(img, 0, 0);
+      }
+
+      // Pre-generate deterministic stars
+      const STARS = [];
+      for (let i = 0; i < 120; i++) {
+        STARS.push({
+          x: rng() * W,
+          y: 40 + rng() * 980,
+          r: 0.7 + rng() * 2.1,
+          phase: rng() * Math.PI * 2,
+          speed: 0.9 + rng() * 2.0,
+          warm: rng() > 0.55,
+          cross: rng() > 0.84
+        });
+      }
+
+      // Pre-generate billowing cloud puffs
+      const CLOUDS = [];
+      for (let i = 0; i < 14; i++) {
+        const puffs = [];
+        const pc = 4 + Math.floor(rng() * 4);
+        for (let j = 0; j < pc; j++) {
+          puffs.push({
+            ox: (j - (pc - 1) / 2) * (62 + rng() * 40),
+            oy: (rng() - 0.5) * 38,
+            rx: 95 + rng() * 90,
+            ry: 42 + rng() * 34,
+            a: 0.08 + rng() * 0.11
+          });
+        }
+        CLOUDS.push({
+          baseX: rng() * (W + 500) - 250,
+          y: 160 + rng() * 720,
+          speed: 7 + rng() * 11,
+          depth: rng(),
+          puffs
+        });
+      }
+
+      // Pre-generate ambient crimson rose petals drifting across all acts
+      const PETALS = [];
+      for (let i = 0; i < 58; i++) {
+        const huePick = rng();
+        const col = huePick < 0.45 ? [156, 26, 48] : (huePick < 0.8 ? [118, 16, 34] : [206, 78, 92]);
+        PETALS.push({
+          x0: rng() * (W + 260) - 130,
+          y0: rng() * (H + 260) - 130,
+          vx: -18 - rng() * 28,
+          vy: 34 + rng() * 46,
+          swayAmp: 22 + rng() * 44,
+          swayFreq: 0.7 + rng() * 1.1,
+          rot0: rng() * Math.PI * 2,
+          rotSpd: (rng() - 0.5) * 2.2,
+          flipFreq: 1.0 + rng() * 2.0,
+          size: 9 + rng() * 14,
+          col,
+          alpha: 0.42 + rng() * 0.45,
+          phase: rng() * Math.PI * 2,
+          depth: rng()
+        });
+      }
+
+      // Pre-generate floating warm gold dust motes
+      const MOTES = [];
+      for (let i = 0; i < 72; i++) {
+        MOTES.push({
+          x: rng() * W,
+          y: 120 + rng() * 1650,
+          r: 1.0 + rng() * 2.6,
+          vy: -8 - rng() * 16,
+          vx: (rng() - 0.5) * 14,
+          phase: rng() * Math.PI * 2,
+          freq: 1.2 + rng() * 2.4,
+          warm: rng() > 0.25
+        });
+      }
+
+      // Pre-generate scattered ground rose petals for Act IV marble qabr
+      const QABR_PETALS = [];
+      for (let i = 0; i < 110; i++) {
+        const spread = (rng() - 0.5) * 2;
+        const onTop = rng() < 0.42;
+        QABR_PETALS.push({
+          ox: onTop ? spread * 195 : spread * 390,
+          oy: onTop ? -26 + rng() * 68 : 118 + rng() * 215,
+          rot: rng() * Math.PI * 2,
+          sx: 0.7 + rng() * 0.75,
+          size: 8 + rng() * 9,
+          col: rng() < 0.55 ? [146, 22, 44] : (rng() < 0.85 ? [196, 56, 76] : [224, 184, 134]),
+          alpha: 0.65 + rng() * 0.30
+        });
+      }
+
+      // Pre-generate glass shards for the shattering crimson heart-lantern (Act III)
+      const SHARDS = [];
+      for (let i = 0; i < 28; i++) {
+        const ang = (i / 28) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+        const dist = 16 + rng() * 56;
+        SHARDS.push({
+          ang,
+          x0: Math.cos(ang) * dist * 0.72,
+          y0: Math.sin(ang) * dist * 0.85,
+          vx: Math.cos(ang) * (55 + rng() * 145) + (rng() - 0.5) * 40,
+          vy: Math.sin(ang) * (40 + rng() * 110) - 55 - rng() * 90,
+          gravity: 120 + rng() * 110,
+          rot0: rng() * Math.PI * 2,
+          rotSpd: (rng() - 0.5) * 5.0,
+          size: 12 + rng() * 18,
+          points: [
+            [0, -1.05],
+            [0.52 + rng() * 0.42, -0.18 + rng() * 0.34],
+            [-0.48 - rng() * 0.38, 0.55 + rng() * 0.45]
+          ],
+          goldEdge: rng() > 0.28
+        });
+      }
+
+      // Pre-generate embers bursting from the ruined heart-lantern
+      const HEART_EMBERS = [];
+      for (let i = 0; i < 52; i++) {
+        const ang = rng() * Math.PI * 2;
+        HEART_EMBERS.push({
+          ang,
+          spd: 28 + rng() * 150,
+          lift: 45 + rng() * 140,
+          r: 1.8 + rng() * 3.8,
+          phase: rng() * Math.PI * 2,
+          gold: rng() > 0.35
+        });
+      }
+
+      // Pre-generate fine stone cracks on the courtyard tiles & marble plinth
+      const CRACKS = [];
+      for (let i = 0; i < 16; i++) {
+        const sx = rng() * W;
+        const sy = 1280 + rng() * 580;
+        const segs = [];
+        let cx = sx, cy = sy;
+        let ang = rng() * Math.PI * 2;
+        for (let k = 0; k < 5; k++) {
+          ang += (rng() - 0.5) * 0.9;
+          const len = 18 + rng() * 34;
+          cx += Math.cos(ang) * len;
+          cy += Math.sin(ang) * len * 0.45;
+          segs.push([cx, cy]);
+        }
+        CRACKS.push({ sx, sy, segs });
+      }
+
+      // Exact word-synced lyric blocks (strictly non-overlapping, silences text-free)
+      const LYRICS = [
+        {
+          s: 0.000, e: 2.380, fin: 0.14, fout: 0.14,
+          poet: '',
+          lines: [
+            {
+              size: 46, goldAll: false,
+              words: [
+                { txt: 'Sacchi', s: 0.00, e: 0.30 },
+                { txt: 'mohabbat', s: 0.30, e: 0.72, em: true },
+                { txt: 'toh', s: 0.72, e: 0.90 },
+                { txt: 'sirf', s: 0.90, e: 1.14 }
+              ]
+            },
+            {
+              size: 50, goldAll: false,
+              words: [
+                { txt: 'ek', s: 1.14, e: 1.44, em: true },
+                { txt: 'baar', s: 1.44, e: 1.70, em: true },
+                { txt: 'hoti', s: 1.70, e: 2.02 },
+                { txt: 'hai...', s: 2.02, e: 2.38 }
+              ]
+            }
+          ]
+        },
+        {
+          s: 2.420, e: 3.340, fin: 0.12, fout: 0.18,
+          poet: '',
+          lines: [
+            {
+              size: 56, goldAll: false,
+              words: [
+                { txt: '...dobara', s: 2.42, e: 2.94, em: true },
+                { txt: 'nahi.', s: 2.94, e: 3.34, em: true }
+              ]
+            }
+          ]
+        },
+        {
+          s: 3.520, e: 5.620, fin: 0.18, fout: 0.22,
+          poet: 'JAUN ELIA', poetBadgeOnly: true,
+          lines: [
+            {
+              size: 42, goldAll: false,
+              words: [
+                { txt: 'Isi', s: 3.52, e: 3.80 },
+                { txt: 'par', s: 3.80, e: 3.90 },
+                { txt: 'Jaun', s: 3.90, e: 4.24, em: true },
+                { txt: 'Elia', s: 4.24, e: 4.52, em: true },
+                { txt: 'sahab', s: 4.52, e: 4.86 }
+              ]
+            },
+            {
+              size: 44, goldAll: false,
+              words: [
+                { txt: 'likhte', s: 4.86, e: 5.20 },
+                { txt: 'hain', s: 5.20, e: 5.34 },
+                { txt: 'ke—', s: 5.34, e: 5.62 }
+              ]
+            }
+          ]
+        },
+        // Pause: 5.620 - 6.120s (RMS dip 0.0342) — TEXT-FREE
+        {
+          s: 6.120, e: 8.280, fin: 0.16, fout: 0.18,
+          poet: '— Jaun Elia',
+          lines: [
+            {
+              size: 48, goldAll: false,
+              words: [
+                { txt: 'Kya', s: 6.12, e: 6.36 },
+                { txt: 'baat', s: 6.36, e: 6.66 },
+                { txt: 'hai,', s: 6.66, e: 6.88 }
+              ]
+            },
+            {
+              size: 52, goldAll: false,
+              words: [
+                { txt: 'bade', s: 6.88, e: 7.18 },
+                { txt: 'chup-chaap', s: 7.18, e: 7.68, em: true },
+                { txt: 'baithe', s: 7.68, e: 8.06 },
+                { txt: 'ho', s: 8.06, e: 8.28 }
+              ]
+            }
+          ]
+        },
+        // Pause: 8.280 - 8.540s (RMS dip 0.0370) — TEXT-FREE
+        {
+          s: 8.540, e: 10.000, fin: 0.14, fout: 0.12,
+          poet: '— Jaun Elia',
+          lines: [
+            {
+              size: 48, goldAll: false,
+              words: [
+                { txt: 'Koi', s: 8.54, e: 8.80 },
+                { txt: 'baat', s: 8.80, e: 9.12 },
+                { txt: 'dil', s: 9.12, e: 9.36, em: true },
+                { txt: 'par', s: 9.36, e: 9.60 }
+              ]
+            },
+            {
+              size: 50, goldAll: false,
+              words: [
+                { txt: 'lag', s: 9.60, e: 9.80, em: true },
+                { txt: 'gayi', s: 9.80, e: 9.94, em: true },
+                { txt: 'hai...', s: 9.94, e: 10.00 }
+              ]
+            }
+          ]
+        },
+        {
+          s: 10.040, e: 11.820, fin: 0.12, fout: 0.20,
+          poet: '— Jaun Elia',
+          lines: [
+            {
+              size: 48, goldAll: false,
+              words: [
+                { txt: '...ya', s: 10.04, e: 10.42 },
+                { txt: 'kahin', s: 10.42, e: 10.74 },
+                { txt: 'dil', s: 10.74, e: 10.94, em: true }
+              ]
+            },
+            {
+              size: 54, goldAll: false,
+              words: [
+                { txt: 'laga', s: 10.94, e: 11.24, em: true },
+                { txt: 'baithe', s: 11.24, e: 11.58, em: true },
+                { txt: 'ho?', s: 11.58, e: 11.82 }
+              ]
+            }
+          ]
+        },
+        // Pause: 11.820 - 12.220s (RMS dip 0.0233) — TEXT-FREE
+        {
+          s: 12.220, e: 14.360, fin: 0.18, fout: 0.20,
+          poet: 'MIRZA GHALIB', poetBadgeOnly: true,
+          lines: [
+            {
+              size: 42, goldAll: false,
+              words: [
+                { txt: 'Isi', s: 12.22, e: 12.48 },
+                { txt: 'par', s: 12.48, e: 12.58 },
+                { txt: 'Mirza', s: 12.58, e: 12.96, em: true },
+                { txt: 'Ghalib', s: 12.96, e: 13.26, em: true },
+                { txt: 'sahab', s: 13.26, e: 13.56 }
+              ]
+            },
+            {
+              size: 44, goldAll: false,
+              words: [
+                { txt: 'likhte', s: 13.56, e: 13.92 },
+                { txt: 'hain', s: 13.92, e: 14.04 },
+                { txt: 'ke—', s: 14.04, e: 14.36 }
+              ]
+            }
+          ]
+        },
+        // Pause: 14.360 - 14.820s (RMS dip 0.0337) — TEXT-FREE
+        {
+          s: 14.820, e: 17.340, fin: 0.16, fout: 0.20,
+          poet: '— Mirza Ghalib',
+          lines: [
+            {
+              size: 48, goldAll: false,
+              words: [
+                { txt: 'Phir', s: 14.82, e: 14.96 },
+                { txt: 'nahi', s: 14.96, e: 15.20 },
+                { txt: 'baste', s: 15.20, e: 15.64, em: true },
+                { txt: 'wo', s: 15.64, e: 15.84 },
+                { txt: 'dil', s: 15.84, e: 16.08, em: true }
+              ]
+            },
+            {
+              size: 52, goldAll: false,
+              words: [
+                { txt: 'jo', s: 16.08, e: 16.26 },
+                { txt: 'ek', s: 16.26, e: 16.40 },
+                { txt: 'baar', s: 16.40, e: 16.66 },
+                { txt: 'ujad', s: 16.66, e: 16.98, em: true },
+                { txt: 'jaaye', s: 16.98, e: 17.34, em: true }
+              ]
+            }
+          ]
+        },
+        // Pause: 17.340 - 17.760s (RMS dip 0.0306) — TEXT-FREE
+        {
+          s: 17.760, e: 20.620, fin: 0.18, fout: 0.28,
+          poet: '— Mirza Ghalib',
+          lines: [
+            {
+              size: 49, goldAll: false,
+              words: [
+                { txt: 'Qabr', s: 17.76, e: 18.08, em: true },
+                { txt: 'kitni', s: 18.08, e: 18.42 },
+                { txt: 'bhi', s: 18.42, e: 18.56 },
+                { txt: 'saja', s: 18.56, e: 18.88 },
+                { txt: 'lo,', s: 18.88, e: 19.10 }
+              ]
+            },
+            {
+              size: 55, goldAll: false,
+              words: [
+                { txt: 'koi', s: 19.10, e: 19.54 },
+                { txt: 'zinda', s: 19.54, e: 19.96, em: true },
+                { txt: 'nahi', s: 19.96, e: 20.22 },
+                { txt: 'hota.', s: 20.22, e: 20.62, em: true }
+              ]
+            }
+          ]
+        }
+        // Outro: 20.620 - 21.931250s (music lingers) — TEXT-FREE
+      ];
+
+      // =====================================================================
+      // SHARED ORGANIC DRAWING PRIMITIVES
+      // =====================================================================
+
+      function drawFourPointStar(x, y, r, color, alpha = 1, rot = 0) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        const inner = r * 0.24;
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          const rad = i % 2 === 0 ? r : inner;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawSkyAndMoon(t, moonX, moonY, moonScale, coldShift) {
+        // Wine-dark burgundy night grading softly colder into silver-plum for Act IV
+        const topCol = mixRGB([14, 3, 9], [8, 8, 19], coldShift);
+        const midCol = mixRGB([42, 10, 22], [26, 15, 29], coldShift);
+        const horCol = mixRGB([92, 26, 40], [58, 30, 44], coldShift);
+        const lowCol = mixRGB([34, 8, 16], [19, 10, 18], coldShift);
+
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0.00, rgba(topCol, 1));
+        sky.addColorStop(0.32, rgba(midCol, 1));
+        sky.addColorStop(0.58, rgba(horCol, 1));
+        sky.addColorStop(0.84, rgba(lowCol, 1));
+        sky.addColorStop(1.00, '#070205');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Ambient atmospheric glow behind horizon
+        const hGlow = ctx.createRadialGradient(moonX, moonY + 260, 40, moonX, moonY + 260, 760);
+        const glowRGB = mixRGB([148, 52, 68], [116, 86, 118], coldShift);
+        hGlow.addColorStop(0.0, rgba(glowRGB, 0.24));
+        hGlow.addColorStop(0.5, rgba(glowRGB, 0.08));
+        hGlow.addColorStop(1.0, rgba(glowRGB, 0));
+        ctx.fillStyle = hGlow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Twinkling starfield
+        for (const s of STARS) {
+          const tw = 0.45 + 0.55 * Math.sin(t * s.speed + s.phase);
+          const alpha = clamp(tw * 0.72 * (1 - smooth((s.y - 760) / 300)), 0, 1);
+          if (alpha < 0.04) continue;
+          const col = s.warm ? '#ffe6c0' : '#dce6f8';
+          if (s.cross && tw > 0.78) {
+            drawFourPointStar(s.x, s.y, s.r * 3.1, col, alpha * 0.85, Math.sin(t * 0.4 + s.phase) * 0.15);
+          } else {
+            ctx.fillStyle = rgba(s.warm ? [255, 228, 190] : [218, 228, 246], alpha);
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Layered feathered moon halo
+        const mh1 = ctx.createRadialGradient(moonX, moonY, 18 * moonScale, moonX, moonY, 340 * moonScale);
+        mh1.addColorStop(0.0, rgba(mixRGB([255, 214, 178], [220, 224, 245], coldShift), 0.30));
+        mh1.addColorStop(0.32, rgba(mixRGB([192, 92, 102], [140, 130, 175], coldShift), 0.14));
+        mh1.addColorStop(0.7, rgba(mixRGB([120, 38, 56], [70, 56, 92], coldShift), 0.05));
+        mh1.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = mh1;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 340 * moonScale, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Offscreen crescent moon (destination-out cutout)
+        const dw = MOON_SIZE * moonScale;
+        ctx.save();
+        ctx.translate(moonX, moonY);
+        ctx.rotate(-0.14 + Math.sin(t * 0.25) * 0.02);
+        ctx.drawImage(moonCanvas, -dw / 2, -dw / 2, dw, dw);
+        ctx.restore();
+
+        // Billowing multi-puff clouds drifting softly behind & past the moon
+        for (const c of CLOUDS) {
+          const drift = ((c.baseX + t * c.speed) % (W + 640)) - 320;
+          const cy = c.y + Math.sin(t * 0.22 + c.depth * 6) * 10;
+          for (const p of c.puffs) {
+            const g = ctx.createRadialGradient(
+              drift + p.ox, cy + p.oy, 10,
+              drift + p.ox, cy + p.oy, p.rx
+            );
+            const cc = mixRGB([84, 24, 38], [52, 38, 60], coldShift * 0.8 + c.depth * 0.2);
+            g.addColorStop(0.0, rgba(cc, p.a * 1.1));
+            g.addColorStop(0.55, rgba(cc, p.a * 0.45));
+            g.addColorStop(1.0, rgba(cc, 0));
+            ctx.fillStyle = g;
+            ctx.save();
+            ctx.translate(drift + p.ox, cy + p.oy);
+            ctx.scale(1, p.ry / p.rx);
+            ctx.beginPath();
+            ctx.arc(0, 0, p.rx, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+
+      function drawFeatheredShaft(xTop, yTop, xBot, yBot, wTop, wBot, rgb, alpha) {
+        if (alpha <= 0.004) return;
+        ctx.save();
+        // Horizontal-feathered multi-slice volumetric beam (zero hard polygon edges!)
+        const slices = 7;
+        for (let i = 0; i < slices; i++) {
+          const u = slices === 1 ? 0.5 : i / (slices - 1);
+          const bell = Math.pow(Math.sin(u * Math.PI), 1.75);
+          const frac = (u - 0.5) * 0.82;
+          const x1 = xTop + frac * wTop;
+          const x2 = xBot + frac * wBot;
+          const lwTop = (wTop / slices) * 2.1;
+          const lwBot = (wBot / slices) * 2.1;
+          const g = ctx.createLinearGradient(x1, yTop, x2, yBot);
+          g.addColorStop(0.00, rgba(rgb, 0));
+          g.addColorStop(0.20, rgba(rgb, alpha * 0.28 * bell));
+          g.addColorStop(0.62, rgba(rgb, alpha * 0.18 * bell));
+          g.addColorStop(1.00, rgba(rgb, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(x1 - lwTop / 2, yTop);
+          ctx.lineTo(x1 + lwTop / 2, yTop);
+          ctx.lineTo(x2 + lwBot / 2, yBot);
+          ctx.lineTo(x2 - lwBot / 2, yBot);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawCurlySmokeWisp(x, y, t, height, width, seed, alpha, rgb = [232, 210, 200]) {
+        if (alpha <= 0.005) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let strand = 0; strand < 3; strand++) {
+          const off = (strand - 1) * 6;
+          const ph = seed + strand * 1.9;
+          ctx.beginPath();
+          const steps = 18;
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps;
+            const py = y - u * height;
+            const sway = Math.sin(u * 5.2 - t * 2.1 + ph) * (width * (0.25 + u * 0.95));
+            const drift = Math.sin(t * 0.7 + ph) * u * 18;
+            const px = x + off + sway + drift;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          const g = ctx.createLinearGradient(x, y, x, y - height);
+          g.addColorStop(0.00, rgba(rgb, 0));
+          g.addColorStop(0.16, rgba(rgb, alpha * (strand === 1 ? 0.9 : 0.55)));
+          g.addColorStop(0.65, rgba(rgb, alpha * 0.35));
+          g.addColorStop(1.00, rgba(rgb, 0));
+          ctx.strokeStyle = g;
+          ctx.lineWidth = (strand === 1 ? 5.5 : 3.2) * (width / 26);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawCandleFlame(x, y, scale, t, seed, intensity = 1) {
+        if (intensity <= 0.01) return;
+        const rms = sampleRMS(t);
+        const flick = Math.sin(t * 11.4 + seed) * 0.14 + Math.cos(t * 18.7 + seed * 1.7) * 0.08 + rms * 0.32;
+        const swayX = Math.sin(t * 6.5 + seed * 2.1) * 4.5 * scale;
+        const fh = (40 + flick * 18) * scale * intensity;
+        const fw = (13.5 + flick * 3.5) * scale * (0.55 + 0.45 * intensity);
+
+        // Soft feathered radial halo
+        const haloR = 135 * scale * intensity * (0.92 + rms * 0.35);
+        const halo = ctx.createRadialGradient(x, y - fh * 0.35, 4, x, y - fh * 0.35, haloR);
+        halo.addColorStop(0.00, rgba([255, 212, 128], 0.48 * intensity));
+        halo.addColorStop(0.32, rgba([224, 124, 52], 0.22 * intensity));
+        halo.addColorStop(0.70, rgba([142, 42, 36], 0.07 * intensity));
+        halo.addColorStop(1.00, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(x, y - fh * 0.35, haloR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer amber teardrop
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = rgba([248, 152, 54], 0.92 * intensity);
+        ctx.beginPath();
+        ctx.moveTo(0, 2);
+        ctx.bezierCurveTo(-fw, -fh * 0.18, -fw * 0.85, -fh * 0.72, swayX, -fh);
+        ctx.bezierCurveTo(fw * 0.85, -fh * 0.72, fw, -fh * 0.18, 0, 2);
+        ctx.fill();
+
+        // Inner cream-white core
+        const ig = ctx.createLinearGradient(0, 0, 0, -fh * 0.72);
+        ig.addColorStop(0.0, rgba([116, 154, 240], 0.7 * intensity));
+        ig.addColorStop(0.28, rgba([255, 224, 140], 0.95 * intensity));
+        ig.addColorStop(1.0, rgba([255, 250, 232], 1.0 * intensity));
+        ctx.fillStyle = ig;
+        ctx.beginPath();
+        ctx.moveTo(0, -1);
+        ctx.bezierCurveTo(-fw * 0.48, -fh * 0.18, -fw * 0.4, -fh * 0.56, swayX * 0.5, -fh * 0.70);
+        ctx.bezierCurveTo(fw * 0.4, -fh * 0.56, fw * 0.48, -fh * 0.18, 0, -1);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawRosePetal(x, y, size, rot, flip, col, alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.scale(1, 0.45 + 0.55 * Math.abs(Math.cos(flip)));
+        const pg = ctx.createRadialGradient(-size * 0.25, -size * 0.25, size * 0.1, 0, 0, size * 1.15);
+        pg.addColorStop(0.0, rgba([Math.min(255, col[0] + 58), Math.min(255, col[1] + 42), Math.min(255, col[2] + 44)], alpha));
+        pg.addColorStop(0.55, rgba(col, alpha));
+        pg.addColorStop(1.0, rgba([Math.max(0, col[0] - 58), Math.max(0, col[1] - 24), Math.max(0, col[2] - 26)], alpha));
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.moveTo(0, -size * 0.85);
+        ctx.bezierCurveTo(size * 0.92, -size * 0.75, size * 1.02, size * 0.35, 0, size * 0.92);
+        ctx.bezierCurveTo(-size * 1.02, size * 0.35, -size * 0.92, -size * 0.75, 0, -size * 0.85);
+        ctx.fill();
+        ctx.strokeStyle = rgba([255, 200, 195], alpha * 0.28);
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawRoseBloom(x, y, r, rot, tint = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        // Layered velvet petal rings (outer -> inner)
+        const rings = [
+          { count: 6, dist: r * 0.52, size: r * 0.56, col: mixRGB([96, 12, 26], [214, 178, 126], tint) },
+          { count: 5, dist: r * 0.34, size: r * 0.44, col: mixRGB([142, 20, 42], [236, 204, 148], tint) },
+          { count: 4, dist: r * 0.16, size: r * 0.30, col: mixRGB([188, 44, 66], [248, 224, 174], tint) }
+        ];
+        for (let ri = 0; ri < rings.length; ri++) {
+          const ring = rings[ri];
+          for (let i = 0; i < ring.count; i++) {
+            const a = (i / ring.count) * Math.PI * 2 + ri * 0.55;
+            const px = Math.cos(a) * ring.dist;
+            const py = Math.sin(a) * ring.dist;
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(a + Math.PI / 2);
+            const g = ctx.createRadialGradient(0, -ring.size * 0.3, 1, 0, 0, ring.size * 1.1);
+            g.addColorStop(0.0, rgba([Math.min(255, ring.col[0] + 52), Math.min(255, ring.col[1] + 38), Math.min(255, ring.col[2] + 34)], 0.96));
+            g.addColorStop(1.0, rgba([Math.max(0, ring.col[0] - 48), Math.max(0, ring.col[1] - 18), Math.max(0, ring.col[2] - 18)], 0.98));
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, ring.size * 0.85, ring.size * 0.62, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = rgba([255, 222, 210], 0.18);
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawMughalArchSilhouette(cx, baseY, w, h, color, rimAlpha = 0.22) {
+        const hw = w / 2;
+        const apexY = baseY - h;
+        const shoulderY = baseY - h * 0.62;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx - hw, baseY);
+        ctx.lineTo(cx - hw, shoulderY);
+        ctx.bezierCurveTo(cx - hw, apexY + h * 0.26, cx - hw * 0.36, apexY + h * 0.16, cx, apexY);
+        ctx.bezierCurveTo(cx + hw * 0.36, apexY + h * 0.16, cx + hw, apexY + h * 0.26, cx + hw, shoulderY);
+        ctx.lineTo(cx + hw, baseY);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        if (rimAlpha > 0) {
+          ctx.strokeStyle = rgba([232, 180, 128], rimAlpha);
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawDistantSkyline(t, yBase, alpha = 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const hillCol = '#19060d';
+        ctx.fillStyle = hillCol;
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        ctx.lineTo(0, yBase);
+        // Far haveli domes, minarets & cypress silhouettes
+        ctx.lineTo(95, yBase);
+        ctx.quadraticCurveTo(130, yBase - 86, 165, yBase);
+        ctx.lineTo(225, yBase);
+        // Minaret 1
+        ctx.lineTo(225, yBase - 125);
+        ctx.lineTo(234, yBase - 165);
+        ctx.lineTo(243, yBase - 125);
+        ctx.lineTo(243, yBase - 18);
+        ctx.lineTo(310, yBase - 18);
+        // Grand central onion dome
+        ctx.bezierCurveTo(318, yBase - 110, 385, yBase - 138, 412, yBase - 182);
+        ctx.bezierCurveTo(439, yBase - 138, 506, yBase - 110, 514, yBase - 18);
+        ctx.lineTo(590, yBase - 18);
+        ctx.quadraticCurveTo(626, yBase - 68, 662, yBase - 18);
+        ctx.lineTo(758, yBase - 18);
+        ctx.lineTo(765, yBase - 148);
+        ctx.lineTo(775, yBase - 196);
+        ctx.lineTo(785, yBase - 148);
+        ctx.lineTo(792, yBase - 8);
+        ctx.lineTo(880, yBase - 8);
+        ctx.bezierCurveTo(895, yBase - 82, 950, yBase - 96, 972, yBase - 14);
+        ctx.lineTo(W, yBase - 8);
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+
+        // Warm rim whisper on grand dome
+        ctx.strokeStyle = 'rgba(218, 134, 118, 0.16)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(318, yBase - 50);
+        ctx.bezierCurveTo(340, yBase - 122, 392, yBase - 146, 412, yBase - 182);
+        ctx.bezierCurveTo(432, yBase - 146, 484, yBase - 122, 506, yBase - 50);
+        ctx.stroke();
+
+        // Gently swaying distant cypress silhouettes
+        const cypresses = [72, 198, 558, 706, 838, 1005];
+        for (let i = 0; i < cypresses.length; i++) {
+          const cx = cypresses[i];
+          const ch = 115 + (i % 3) * 34;
+          const sway = Math.sin(t * 0.9 + i * 1.4) * 5.5;
+          ctx.fillStyle = '#120409';
+          ctx.beginPath();
+          ctx.moveTo(cx - 18, yBase + 10);
+          ctx.bezierCurveTo(cx - 24, yBase - ch * 0.45, cx - 10 + sway * 0.5, yBase - ch * 0.85, cx + sway, yBase - ch);
+          ctx.bezierCurveTo(cx + 10 + sway * 0.5, yBase - ch * 0.85, cx + 24, yBase - ch * 0.45, cx + 18, yBase + 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Tiny distant warm amber window pinpoints
+        const wins = [[375, yBase - 42], [412, yBase - 46], [449, yBase - 42], [622, yBase - 34], [916, yBase - 28]];
+        for (let i = 0; i < wins.length; i++) {
+          const [wx, wy] = wins[i];
+          const glow = 0.35 + 0.25 * Math.sin(t * 3.1 + i * 2.2);
+          ctx.fillStyle = rgba([248, 184, 96], glow);
+          ctx.fillRect(wx - 2, wy - 4, 4, 9);
+        }
+        ctx.restore();
+      }
+
+      function drawReflectingPool(t, topY, poolH, moonX, warmth = 0.5, coldShift = 0) {
+        // Dark wine-mirror pool with curved bezier shimmer glints (no flat ladder rects)
+        const pg = ctx.createLinearGradient(0, topY, 0, topY + poolH);
+        pg.addColorStop(0.0, rgba(mixRGB([56, 18, 30], [28, 22, 38], coldShift), 0.96));
+        pg.addColorStop(0.45, rgba(mixRGB([26, 7, 14], [14, 10, 22], coldShift), 0.98));
+        pg.addColorStop(1.0, '#0a0307');
+        ctx.fillStyle = pg;
+        ctx.fillRect(0, topY, W, poolH);
+
+        // Soft vertical reflection column of moon/candle glow
+        const rg = ctx.createRadialGradient(moonX, topY + poolH * 0.25, 20, moonX, topY + poolH * 0.45, 340);
+        rg.addColorStop(0.0, rgba(mixRGB([242, 188, 128], [198, 206, 232], coldShift), 0.22 + warmth * 0.14));
+        rg.addColorStop(0.55, rgba(mixRGB([148, 62, 74], [92, 90, 128], coldShift), 0.08));
+        rg.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, topY, W, poolH);
+
+        // Curved bezier wave glints
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 22; i++) {
+          const u = i / 21;
+          const ry = topY + 18 + u * (poolH - 36);
+          const span = (48 + u * 165) * (0.72 + 0.28 * Math.sin(i * 2.1 + t * 1.4));
+          const cx = moonX + Math.sin(t * 1.1 + i * 0.9) * 32;
+          const wave = Math.sin(t * 2.3 + i * 1.7) * 5.5;
+          const alpha = (1 - u * 0.55) * (0.12 + 0.18 * (0.5 + 0.5 * Math.sin(t * 2.8 + i * 1.3)));
+          ctx.strokeStyle = rgba(mixRGB([250, 212, 152], [218, 224, 246], coldShift), alpha);
+          ctx.lineWidth = 1.4 + u * 2.1;
+          ctx.beginPath();
+          ctx.moveTo(cx - span, ry);
+          ctx.bezierCurveTo(cx - span * 0.35, ry + wave, cx + span * 0.35, ry - wave, cx + span, ry);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // ACT I (0.000 - 6.120s): Haveli Balcony, Open Diwan & Twin Candles
+      // =====================================================================
+      function drawAct1(t, alpha) {
+        if (alpha <= 0.004) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Subtle continuous camera push-in
+        const push = easeInOutSine(t / 6.12);
+        const camScale = lerp(1.00, 1.09, push);
+        const camY = lerp(0, -48, push);
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(camScale, camScale);
+        ctx.translate(-W / 2, -H / 2 + camY);
+
+        const moonX = lerp(740, 690, push);
+        const moonY = lerp(690, 645, push);
+        drawSkyAndMoon(t, moonX, moonY, 0.92, 0.0);
+
+        // Feathered moonlight diagonal shafts across veranda
+        drawFeatheredShaft(moonX - 30, moonY + 10, 390, 1480, 110, 560, [242, 194, 168], 0.12);
+        drawFeatheredShaft(moonX + 10, moonY + 20, 740, 1560, 80, 390, [218, 134, 140], 0.08);
+
+        drawDistantSkyline(t, 1165, 0.95);
+
+        // Soft night mist layer separating distant skyline from parapet
+        const mist = ctx.createLinearGradient(0, 1080, 0, 1280);
+        mist.addColorStop(0.0, 'rgba(72, 20, 34, 0)');
+        mist.addColorStop(0.55, 'rgba(78, 24, 38, 0.24)');
+        mist.addColorStop(1.0, 'rgba(26, 7, 14, 0.72)');
+        ctx.fillStyle = mist;
+        ctx.fillRect(0, 1080, W, 200);
+
+        // Framed arched haveli pillars along edges (full-bleed architecture)
+        const pillarGradL = ctx.createLinearGradient(0, 0, 155, 0);
+        pillarGradL.addColorStop(0.0, '#120308');
+        pillarGradL.addColorStop(0.7, '#220912');
+        pillarGradL.addColorStop(1.0, '#3a131f');
+        ctx.fillStyle = pillarGradL;
+        ctx.fillRect(0, 0, 104, 1320);
+
+        const pillarGradR = ctx.createLinearGradient(W - 155, 0, W, 0);
+        pillarGradR.addColorStop(0.0, '#3e1522');
+        pillarGradR.addColorStop(0.3, '#220912');
+        pillarGradR.addColorStop(1.0, '#120308');
+        ctx.fillStyle = pillarGradR;
+        ctx.fillRect(W - 104, 0, 104, 1320);
+
+        // Subtle scalloped arch molding overhead (never blocking sky/lyrics)
+        ctx.save();
+        ctx.fillStyle = '#120308';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(W, 0);
+        ctx.lineTo(W, 250);
+        ctx.bezierCurveTo(940, 210, 820, 95, 540, 62);
+        ctx.bezierCurveTo(260, 95, 140, 210, 0, 250);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(232, 182, 118, 0.22)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(0, 252);
+        ctx.bezierCurveTo(140, 212, 260, 97, 540, 64);
+        ctx.bezierCurveTo(820, 97, 940, 212, W, 252);
+        ctx.stroke();
+        ctx.restore();
+
+        // Carved balcony parapet & warm candlelit stone tabletop
+        const tableY = 1295;
+        const ledgeG = ctx.createLinearGradient(0, tableY, 0, H);
+        ledgeG.addColorStop(0.0, '#3d1520');
+        ledgeG.addColorStop(0.10, '#2a0d16');
+        ledgeG.addColorStop(0.28, '#1a060d');
+        ledgeG.addColorStop(1.0, '#0a0205');
+        ctx.fillStyle = ledgeG;
+        ctx.fillRect(0, tableY, W, H - tableY);
+
+        // Top beveled marble rail with warm gold edge reflection
+        const railG = ctx.createLinearGradient(0, tableY - 22, 0, tableY + 28);
+        railG.addColorStop(0.0, '#5a2230');
+        railG.addColorStop(0.42, '#411521');
+        railG.addColorStop(1.0, '#210911');
+        ctx.fillStyle = railG;
+        ctx.fillRect(0, tableY - 22, W, 50);
+        ctx.strokeStyle = 'rgba(246, 198, 126, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, tableY - 21);
+        ctx.lineTo(W, tableY - 21);
+        ctx.stroke();
+
+        // Recessed stone balustrade arches with subtle top shadow & lip
+        for (let i = 0; i < 4; i++) {
+          const px = 115 + i * 225;
+          drawMughalArchSilhouette(px + 92, 1790, 145, 340, 'rgba(12, 3, 7, 0.56)', 0.16);
+          drawMughalArchSilhouette(px + 92, 1778, 118, 305, 'rgba(7, 1, 4, 0.48)', 0.08);
+        }
+
+        // Warm pool of candlelight on tabletop
+        const c2Alive = 1 - smooth((t - 2.68) / 0.46); // second candle snuffs on "dobara nahi"
+        const poolGlow = ctx.createRadialGradient(255, 1345, 16, 280, 1380, 460);
+        poolGlow.addColorStop(0.0, rgba([255, 198, 112], 0.32 + c2Alive * 0.12));
+        poolGlow.addColorStop(0.45, rgba([188, 76, 48], 0.16));
+        poolGlow.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = poolGlow;
+        ctx.fillRect(0, 1200, W, 420);
+
+        // OPEN LEATHER DIWAN (foreground right-center)
+        const bx = 560, by = 1382;
+        // Drop shadow
+        ctx.fillStyle = 'rgba(6, 1, 3, 0.62)';
+        ctx.beginPath();
+        ctx.ellipse(bx, by + 48, 255, 38, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Leather cover edges
+        ctx.fillStyle = '#3c101b';
+        ctx.beginPath();
+        ctx.moveTo(bx - 240, by + 26);
+        ctx.lineTo(bx + 240, by + 26);
+        ctx.lineTo(bx + 215, by - 54);
+        ctx.lineTo(bx - 215, by - 54);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(222, 174, 96, 0.45)';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // Left & right ivory paper spreads
+        const pageTurn = smooth((t - 3.65) / 1.45);
+        // Left page block
+        ctx.fillStyle = '#efe0c8';
+        ctx.beginPath();
+        ctx.moveTo(bx - 218, by + 16);
+        ctx.quadraticCurveTo(bx - 110, by - 4, bx, by + 18);
+        ctx.lineTo(bx, by - 58);
+        ctx.quadraticCurveTo(bx - 102, by - 76, bx - 196, by - 48);
+        ctx.closePath();
+        ctx.fill();
+        // Right page block
+        ctx.fillStyle = '#e5d2b5';
+        ctx.beginPath();
+        ctx.moveTo(bx, by + 18);
+        ctx.quadraticCurveTo(bx + 110, by - 4, bx + 218, by + 16);
+        ctx.lineTo(bx + 196, by - 48);
+        ctx.quadraticCurveTo(bx + 102, by - 76, bx, by - 58);
+        ctx.closePath();
+        ctx.fill();
+        // Subtle Urdu-like ink calligraphy strokes on pages
+        ctx.strokeStyle = 'rgba(72, 34, 28, 0.36)';
+        ctx.lineWidth = 1.6;
+        for (let r = 0; r < 4; r++) {
+          const ly = by - 36 + r * 12;
+          ctx.beginPath();
+          ctx.moveTo(bx - 165, ly);
+          ctx.bezierCurveTo(bx - 125, ly - 4, bx - 85, ly + 3, bx - 32, ly - 1);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(bx + 30, ly - 1);
+          ctx.bezierCurveTo(bx + 80, ly + 3, bx + 130, ly - 4, bx + 168, ly);
+          ctx.stroke();
+        }
+        // Center spine gutter
+        ctx.strokeStyle = 'rgba(76, 30, 26, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 58);
+        ctx.lineTo(bx, by + 18);
+        ctx.stroke();
+
+        // Smoothly turning curled paper sheet @ 3.65-5.10s (Jaun Elia cue)
+        if (pageTurn > 0.01 && pageTurn < 0.99) {
+          const angle = lerp(0, Math.PI, easeInOutSine(pageTurn));
+          const tipX = bx + Math.cos(angle) * 198;
+          const liftY = Math.sin(angle) * 95;
+          const shade = Math.round(lerp(238, 210, Math.sin(angle)));
+          ctx.fillStyle = `rgb(${shade}, ${Math.round(shade * 0.92)}, ${Math.round(shade * 0.80)})`;
+          ctx.beginPath();
+          ctx.moveTo(bx, by + 16);
+          ctx.quadraticCurveTo((bx + tipX) * 0.5, by + 8 - liftY * 0.45, tipX, by + 14 - liftY * 0.55);
+          ctx.lineTo(tipX * 0.98 + bx * 0.02, by - 46 - liftY * 0.72);
+          ctx.quadraticCurveTo((bx + tipX) * 0.5, by - 62 - liftY * 0.88, bx, by - 58);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(130, 82, 56, 0.35)';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+
+        // Long-stemmed crimson rose resting beside diwan
+        ctx.strokeStyle = '#25331d';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(410, 1416);
+        ctx.bezierCurveTo(475, 1396, 565, 1424, 650, 1438);
+        ctx.stroke();
+        // Tiny thorns & leaves
+        ctx.fillStyle = '#2d4023';
+        ctx.beginPath();
+        ctx.ellipse(512, 1416, 22, 8, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(566, 1420, 19, 7, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        drawRoseBloom(398, 1416, 30, 0.4 + Math.sin(t * 0.8) * 0.04, 0);
+
+        // DIEGETIC MARK 1: Crimson wax seal with embossed gold "AVS" monogram on diwan ribbon
+        ctx.save();
+        const ribbonX = 560, ribbonY = 1406;
+        ctx.fillStyle = '#7d1629';
+        ctx.beginPath();
+        ctx.moveTo(ribbonX - 10, 1396);
+        ctx.lineTo(ribbonX + 10, 1396);
+        ctx.lineTo(ribbonX + 16, 1515);
+        ctx.lineTo(ribbonX, 1495);
+        ctx.lineTo(ribbonX - 16, 1515);
+        ctx.closePath();
+        ctx.fill();
+        // Wax seal blob
+        const sealX = 560, sealY = 1456;
+        const sg = ctx.createRadialGradient(sealX - 8, sealY - 8, 3, sealX, sealY, 31);
+        sg.addColorStop(0.0, '#b92c43');
+        sg.addColorStop(0.65, '#7c1324');
+        sg.addColorStop(1.0, '#440712');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.ellipse(sealX, sealY, 30, 27, -0.05, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(242, 196, 108, 0.56)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(sealX, sealY, 22, 19.5, -0.05, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(248, 214, 140, 0.86)';
+        ctx.font = `600 13px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('AVS', sealX, sealY + 1);
+        ctx.restore();
+
+        // TWIN BRASS CANDLEHOLDERS (left of diwan — candle #2 snuffs @ 2.68s!)
+        const drawBrassCandle = (cx, baseY, h, wickAlive, snuffT, seed) => {
+          // Brass base
+          const bg = ctx.createLinearGradient(cx - 38, 0, cx + 38, 0);
+          bg.addColorStop(0.0, '#5d3515');
+          bg.addColorStop(0.4, '#d9a44a');
+          bg.addColorStop(0.7, '#8d5921');
+          bg.addColorStop(1.0, '#3e210b');
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.ellipse(cx, baseY + 16, 40, 12, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(cx - 8, baseY - 22, 16, 38);
+          ctx.beginPath();
+          ctx.ellipse(cx, baseY - 22, 22, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Beeswax pillar with melted drips
+          const wg = ctx.createLinearGradient(cx - 19, 0, cx + 19, 0);
+          wg.addColorStop(0.0, '#9d7c5c');
+          wg.addColorStop(0.42, '#f2dfbf');
+          wg.addColorStop(1.0, '#7c5d42');
+          ctx.fillStyle = wg;
+          ctx.fillRect(cx - 19, baseY - 22 - h, 38, h);
+          ctx.beginPath();
+          ctx.ellipse(cx, baseY - 22 - h, 19, 6.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Wax drips
+          ctx.fillStyle = '#ead2ae';
+          ctx.beginPath();
+          ctx.moveTo(cx - 13, baseY - 22 - h + 3);
+          ctx.quadraticCurveTo(cx - 15, baseY - 22 - h + 28, cx - 9, baseY - 22 - h + 32);
+          ctx.quadraticCurveTo(cx - 6, baseY - 22 - h + 24, cx - 6, baseY - 22 - h + 4);
+          ctx.fill();
+
+          // Wick
+          const wickTopY = baseY - 22 - h - 10;
+          ctx.strokeStyle = '#1b0d09';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(cx, baseY - 22 - h);
+          ctx.lineTo(cx, wickTopY);
+          ctx.stroke();
+
+          if (wickAlive > 0.01) {
+            drawCandleFlame(cx, wickTopY, 1.05, t, seed, wickAlive);
+          }
+          // Glowing ember tip & rising curly smoke ribbon after snuff
+          if (snuffT > 0) {
+            const emberA = clamp(1 - snuffT / 1.4, 0, 1);
+            if (emberA > 0.01) {
+              ctx.fillStyle = rgba([255, 132, 48], emberA);
+              ctx.beginPath();
+              ctx.arc(cx, wickTopY, 3.6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            const smokeA = smooth(snuffT / 0.25) * (1 - smooth((snuffT - 2.2) / 1.5)) * 0.42;
+            drawCurlySmokeWisp(cx, wickTopY - 6, t, 230 + snuffT * 36, 28, seed + 4.1, smokeA, [238, 224, 212]);
+          }
+        };
+
+        drawBrassCandle(222, 1392, 168, 1.0, 0, 1.3);
+        drawBrassCandle(306, 1412, 128, c2Alive, Math.max(0, t - 2.68), 5.7);
+
+        // Gusting petal ribbon right when "dobara nahi" snuffs candle #2 (2.40 - 3.65s)
+        if (t > 2.2 && t < 4.1) {
+          const gu = (t - 2.2) / 1.9;
+          for (let i = 0; i < 11; i++) {
+            const pu = gu * 1.4 - i * 0.08;
+            if (pu < 0 || pu > 1) continue;
+            const px = lerp(120, 960, pu);
+            const py = 1230 - Math.sin(pu * Math.PI) * 145 + Math.sin(pu * 9 + i) * 32;
+            drawRosePetal(px, py, 10 + (i % 4) * 3, pu * 5 + i, t * 4 + i, [176, 36, 56], Math.sin(pu * Math.PI) * 0.85);
+          }
+        }
+
+        // Resting brass inkwell & quill feather far right
+        const ix = 876, iy = 1368;
+        const ig = ctx.createRadialGradient(ix - 8, iy - 6, 3, ix, iy, 36);
+        ig.addColorStop(0.0, '#d8a64d');
+        ig.addColorStop(1.0, '#4f2c12');
+        ctx.fillStyle = ig;
+        ctx.beginPath();
+        ctx.ellipse(ix, iy, 30, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#18050b';
+        ctx.beginPath();
+        ctx.ellipse(ix, iy - 13, 13, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Tapered ivory quill feather
+        ctx.save();
+        ctx.translate(ix + 2, iy - 14);
+        ctx.rotate(0.55 + Math.sin(t * 0.9) * 0.02);
+        ctx.fillStyle = '#ead9c4';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-18, -42, -24, -108, -6, -155);
+        ctx.bezierCurveTo(18, -110, 18, -44, 0, 0);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(130, 96, 68, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, 12);
+        ctx.quadraticCurveTo(-4, -76, -6, -152);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // ACT II (5.620 - 12.220s): Silent Tall-Coat Figure Under Brass Lantern
+      // =====================================================================
+      function drawAct2(t, alpha) {
+        if (alpha <= 0.004) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        const u = clamp((t - 5.62) / 6.60, 0, 1);
+        const push = easeInOutSine(u);
+        const camScale = lerp(1.00, 1.12, push);
+        const camX = lerp(18, -22, push);
+        const camY = lerp(24, -28, push);
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(camScale, camScale);
+        ctx.translate(-W / 2 + camX, -H / 2 + camY);
+
+        const moonX = 270;
+        const moonY = 665;
+        drawSkyAndMoon(t, moonX, moonY, 0.78, 0.16);
+        drawDistantSkyline(t, 1140, 0.85);
+
+        // Background courtyard wall with grand Mughal arches
+        const wallY = 760;
+        const wallG = ctx.createLinearGradient(0, wallY, 0, 1340);
+        wallG.addColorStop(0.0, '#2e0e18');
+        wallG.addColorStop(0.55, '#1d0710');
+        wallG.addColorStop(1.0, '#100309');
+        ctx.fillStyle = wallG;
+        ctx.fillRect(0, 1085, W, 320);
+
+        // Left & right open arched veranda openings looking onto dark pool
+        drawMughalArchSilhouette(180, 1330, 260, 520, '#14040a', 0.20);
+        drawMughalArchSilhouette(890, 1330, 270, 520, '#14040a', 0.20);
+
+        // Distant iron-caged courtyard lantern inside right arch — dims @ 10.30-11.75s
+        const distLanternAlive = 1 - smooth((t - 10.25) / 1.35);
+        if (distLanternAlive > 0.01) {
+          const dlx = 890, dly = 1045 + Math.sin(t * 1.4) * 3;
+          ctx.strokeStyle = '#1b090f';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(890, 810);
+          ctx.lineTo(dlx, dly - 20);
+          ctx.stroke();
+          const dlg = ctx.createRadialGradient(dlx, dly, 4, dlx, dly, 128);
+          dlg.addColorStop(0.0, rgba([255, 198, 116], 0.48 * distLanternAlive));
+          dlg.addColorStop(0.45, rgba([196, 86, 48], 0.20 * distLanternAlive));
+          dlg.addColorStop(1.0, 'rgba(0,0,0,0)');
+          ctx.fillStyle = dlg;
+          ctx.beginPath();
+          ctx.arc(dlx, dly, 128, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#361a14';
+          ctx.beginPath();
+          ctx.moveTo(dlx - 14, dly - 16);
+          ctx.lineTo(dlx, dly - 28);
+          ctx.lineTo(dlx + 14, dly - 16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = rgba([255, 224, 152], 0.88 * distLanternAlive);
+          ctx.beginPath();
+          ctx.moveTo(dlx - 10, dly - 14);
+          ctx.lineTo(dlx + 10, dly - 14);
+          ctx.lineTo(dlx + 8, dly + 14);
+          ctx.lineTo(dlx - 8, dly + 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#2d140c';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+
+        // Shallow courtyard pool behind terrace railing
+        drawReflectingPool(t, 1280, 140, 285, 0.35 * distLanternAlive, 0.22);
+
+        // Veranda sandstone floor
+        const floorG = ctx.createLinearGradient(0, 1390, 0, H);
+        floorG.addColorStop(0.0, '#36131e');
+        floorG.addColorStop(0.32, '#210912');
+        floorG.addColorStop(1.0, '#0a0205');
+        ctx.fillStyle = floorG;
+        ctx.fillRect(0, 1390, W, H - 1390);
+        // Sandstone slab lines
+        ctx.strokeStyle = 'rgba(218, 160, 120, 0.09)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 7; i++) {
+          const sx = i * 180;
+          ctx.beginPath();
+          ctx.moveTo(sx, 1390);
+          ctx.lineTo(W / 2 + (sx - W / 2) * 1.45, H);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(0, 1390);
+        ctx.lineTo(W, 1390);
+        ctx.stroke();
+
+        // Warm feathered lantern shaft falling over the seated man
+        const swayAng = Math.sin(t * 1.35) * 0.032;
+        const lanPivotX = 635, lanPivotY = 120;
+        const lanX = lanPivotX + Math.sin(swayAng) * 760;
+        const lanY = lanPivotY + Math.cos(swayAng) * 760;
+        drawFeatheredShaft(lanX, lanY + 46, 525, 1690, 96, 520, [252, 192, 112], 0.20 + 0.04 * sampleRMS(t));
+        drawFeatheredShaft(moonX, moonY + 10, 480, 1520, 90, 380, [196, 178, 212], 0.07);
+
+        // Low carved bench under the seated figure
+        const benchY = 1425;
+        ctx.fillStyle = 'rgba(6, 1, 3, 0.58)';
+        ctx.beginPath();
+        ctx.ellipse(515, benchY + 138, 265, 32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2d1018';
+        ctx.fillRect(290, benchY - 12, 460, 26);
+        ctx.fillRect(322, benchY + 14, 28, 120);
+        ctx.fillRect(692, benchY + 14, 28, 120);
+        ctx.strokeStyle = 'rgba(222, 168, 118, 0.22)';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(290, benchY - 12, 460, 26);
+
+        // Brass teacup & unsealed letter beside him on bench
+        const cupX = 672, cupY = benchY - 14;
+        ctx.fillStyle = '#b9823c';
+        ctx.beginPath();
+        ctx.moveTo(cupX - 18, cupY - 22);
+        ctx.lineTo(cupX + 18, cupY - 22);
+        ctx.lineTo(cupX + 13, cupY);
+        ctx.lineTo(cupX - 13, cupY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(246, 224, 186, 0.85)';
+        ctx.beginPath();
+        ctx.ellipse(cupX, cupY - 22, 18, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Cooling tea wisp dissipating quietly as silence lingers
+        const steamA = clamp(0.32 * (1 - smooth((t - 8.2) / 3.4)), 0.06, 0.34);
+        drawCurlySmokeWisp(cupX, cupY - 26, t, 145, 20, 3.2, steamA, [238, 222, 208]);
+
+        // Unsealed yellowed letter resting on bench
+        ctx.save();
+        ctx.translate(362, benchY - 11);
+        ctx.rotate(-0.08);
+        ctx.fillStyle = '#e7d2b4';
+        ctx.fillRect(-40, -14, 80, 24);
+        ctx.strokeStyle = 'rgba(130, 62, 54, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-40, -14);
+        ctx.lineTo(0, 2);
+        ctx.lineTo(40, -14);
+        ctx.stroke();
+        ctx.restore();
+
+        // TALL MINIMALIST ROUNDED-COAT CHARACTER (seated, silent, warm shaded face)
+        const breath = Math.sin(t * 1.45) * 3.5;
+        const headTilt = lerp(-0.04, 0.14, smooth((t - 6.8) / 2.2));
+        const sighDrop = smooth((t - 6.3) / 1.5) * 7.5;
+        const fx = 505, fy = benchY - 10;
+
+        // Ground shadow behind legs
+        ctx.fillStyle = 'rgba(7, 2, 4, 0.50)';
+        ctx.beginPath();
+        ctx.ellipse(fx + 10, fy + 148, 128, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dark boots & seated rounded trousers
+        ctx.fillStyle = '#12070c';
+        ctx.beginPath();
+        ctx.moveTo(fx - 38, fy + 22);
+        ctx.bezierCurveTo(fx - 46, fy + 85, fx - 54, fy + 128, fx - 52, fy + 142);
+        ctx.lineTo(fx - 12, fy + 144);
+        ctx.bezierCurveTo(fx - 4, fy + 100, fx - 6, fy + 62, fx + 4, fy + 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(fx + 8, fy + 24);
+        ctx.bezierCurveTo(fx + 42, fy + 44, fx + 62, fy + 92, fx + 54, fy + 142);
+        ctx.lineTo(fx + 14, fy + 144);
+        ctx.bezierCurveTo(fx + 12, fy + 95, fx - 2, fy + 58, fx - 14, fy + 26);
+        ctx.closePath();
+        ctx.fill();
+        // Rounded shoe caps
+        ctx.fillStyle = '#0c0408';
+        ctx.beginPath();
+        ctx.ellipse(fx - 32, fy + 144, 24, 10, 0, 0, Math.PI * 2);
+        ctx.ellipse(fx + 38, fy + 144, 25, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tall minimalist rounded wool overcoat with soft warm lantern rim light
+        const coatG = ctx.createLinearGradient(fx - 86, fy - 240, fx + 92, fy + 40);
+        coatG.addColorStop(0.0, '#160b12');
+        coatG.addColorStop(0.55, '#2b131d');
+        coatG.addColorStop(0.88, '#53252c');
+        coatG.addColorStop(1.0, '#783c36');
+        ctx.fillStyle = coatG;
+        ctx.beginPath();
+        ctx.moveTo(fx - 56, fy - 186 + breath + sighDrop);
+        ctx.bezierCurveTo(fx - 92, fy - 150 + sighDrop, fx - 104, fy - 42, fx - 82, fy + 40);
+        ctx.lineTo(fx + 82, fy + 40);
+        ctx.bezierCurveTo(fx + 100, fy - 48, fx + 88, fy - 150 + sighDrop, fx + 48, fy - 188 + breath + sighDrop);
+        ctx.closePath();
+        ctx.fill();
+        // Subtle coat lapel V & warm right-side rim highlight
+        ctx.strokeStyle = 'rgba(255, 204, 134, 0.34)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(fx + 48, fy - 186 + breath + sighDrop);
+        ctx.bezierCurveTo(fx + 88, fy - 148 + sighDrop, fx + 100, fy - 48, fx + 82, fy + 38);
+        ctx.stroke();
+
+        // Draped crimson-burgundy muffler scarf trailing softly in wind (tapered curves)
+        const scarfSway = Math.sin(t * 1.9) * 14;
+        ctx.save();
+        ctx.fillStyle = '#6c1628';
+        ctx.beginPath();
+        ctx.moveTo(fx - 34, fy - 178 + breath + sighDrop);
+        ctx.bezierCurveTo(fx - 12, fy - 146 + sighDrop, fx + 24, fy - 146 + sighDrop, fx + 42, fy - 180 + breath + sighDrop);
+        ctx.bezierCurveTo(fx + 48, fy - 150 + sighDrop, fx + 22, fy - 124 + sighDrop, fx - 38, fy - 154 + sighDrop);
+        ctx.closePath();
+        ctx.fill();
+        // Trailing scarf tail
+        ctx.fillStyle = '#561020';
+        ctx.beginPath();
+        ctx.moveTo(fx - 26, fy - 152 + sighDrop);
+        ctx.bezierCurveTo(fx - 52 + scarfSway * 0.4, fy - 102, fx - 82 + scarfSway * 0.9, fy - 52, fx - 92 + scarfSway * 1.2, fy - 6);
+        ctx.lineTo(fx - 64 + scarfSway * 1.0, fy - 10);
+        ctx.bezierCurveTo(fx - 54 + scarfSway * 0.6, fy - 56, fx - 28 + scarfSway * 0.3, fy - 104, fx - 4, fy - 148 + sighDrop);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Head & refined warm shaded face (quiet melancholic half-lidded gaze)
+        ctx.save();
+        ctx.translate(fx + 6, fy - 224 + breath + sighDrop);
+        ctx.rotate(headTilt + 0.03);
+        // Neck shadow
+        ctx.fillStyle = '#7e5244';
+        ctx.fillRect(-13, 22, 26, 34);
+        // Graceful narrower oval face
+        const faceG = ctx.createRadialGradient(18, -10, 8, 0, 2, 58);
+        faceG.addColorStop(0.0, '#eec5a4');
+        faceG.addColorStop(0.55, '#c18a6f');
+        faceG.addColorStop(1.0, '#5e3832');
+        ctx.fillStyle = faceG;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 41, 52, 0.04, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle ear silhouette on shadow side
+        ctx.fillStyle = '#8b5b49';
+        ctx.beginPath();
+        ctx.ellipse(-40, 6, 7, 13, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Layered tapered hair strands with soft lantern rim highlight
+        ctx.fillStyle = '#150a0e';
+        ctx.beginPath();
+        ctx.moveTo(-43, 10);
+        ctx.bezierCurveTo(-50, -40, -24, -68, 8, -62);
+        ctx.bezierCurveTo(42, -57, 50, -24, 41, 10);
+        ctx.bezierCurveTo(33, -18, 16, -30, -6, -24);
+        ctx.bezierCurveTo(-24, -20, -34, -4, -43, 10);
+        ctx.closePath();
+        ctx.fill();
+        // Tapered forelock curves
+        ctx.beginPath();
+        ctx.moveTo(6, -38);
+        ctx.bezierCurveTo(22, -24, 24, -10, 14, 0);
+        ctx.bezierCurveTo(10, -14, 2, -26, -6, -34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 206, 146, 0.34)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(8, -61);
+        ctx.bezierCurveTo(40, -56, 48, -26, 42, -4);
+        ctx.stroke();
+
+        // Melancholic half-lidded eyes gazing slightly downward (soft blinks @ 7.1s, 9.2s, 11.0s)
+        const blinkAmt = (ts) => Math.max(0, 1 - Math.abs(t - ts) / 0.11);
+        const blink = Math.max(blinkAmt(7.1), blinkAmt(9.2), blinkAmt(11.0));
+        const eyeOpen = clamp((1 - blink) * 0.72, 0.10, 0.72);
+        const drawEye = (ex, ey) => {
+          // Soft under-eye shadow
+          ctx.fillStyle = 'rgba(72, 34, 32, 0.24)';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey + 5, 9, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Quiet downcast eyelid line
+          ctx.fillStyle = '#201014';
+          ctx.beginPath();
+          ctx.ellipse(ex + 1.2, ey + 1.0, 5.4, 4.1 * eyeOpen, 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (eyeOpen > 0.28) {
+            ctx.fillStyle = 'rgba(255, 236, 208, 0.78)';
+            ctx.beginPath();
+            ctx.arc(ex + 2.6, ey + 0.0, 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = '#1b0c10';
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(ex - 7.5, ey - 1.5);
+          ctx.quadraticCurveTo(ex, ey - 5.2, ex + 7.5, ey - 1.2);
+          ctx.stroke();
+          // Tender sloping sad brow
+          ctx.strokeStyle = '#241115';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(ex - 8, ey - 10);
+          ctx.quadraticCurveTo(ex, ey - 13, ex + 8, ey - 8.5);
+          ctx.stroke();
+        };
+        drawEye(-10, 4);
+        drawEye(18, 4);
+
+        // Delicate shadow nose bridge
+        ctx.strokeStyle = 'rgba(92, 48, 38, 0.42)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(6, 5);
+        ctx.quadraticCurveTo(10, 14, 6, 18);
+        ctx.stroke();
+
+        // Quiet poetic neutral-soft lips
+        ctx.strokeStyle = '#6f3636';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(-4, 29);
+        ctx.quadraticCurveTo(4, 27, 11, 29.5);
+        ctx.stroke();
+
+        // Subtle rim-lit tear highlight @ 11.15 - 11.95s ("laga baithe ho?")
+        const tearA = smooth((t - 11.05) / 0.32) * (1 - smooth((t - 11.95) / 0.25));
+        if (tearA > 0.01) {
+          const drop = clamp((t - 11.05) / 1.1, 0, 1) * 18;
+          ctx.fillStyle = rgba([255, 238, 212], tearA * 0.85);
+          ctx.beginPath();
+          ctx.ellipse(20, 9 + drop, 2.0, 3.6, 0.08, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Crimson petal settling softly on his coat shoulder @ 8.55 - 11.8s
+        if (t > 8.1) {
+          const settleU = easeOutCubic((t - 8.1) / 1.4);
+          const ptx = lerp(340, fx - 54, settleU);
+          const pty = lerp(960, fy - 168 + breath + sighDrop, settleU);
+          drawRosePetal(ptx, pty, 10.5, lerp(2.2, 0.35, settleU), lerp(1.5, 0.2, settleU), [176, 30, 52], 0.92);
+        }
+
+        // Rested hand folded thoughtfully on coat knee
+        ctx.fillStyle = '#c48f74';
+        ctx.beginPath();
+        ctx.ellipse(fx + 26, fy + 10 + sighDrop * 0.5, 18, 12, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // SWAYING OCTAGONAL BRASS MUGHAL LANTERN — DIEGETIC MARK 2 ("A · V · S" etched glass)
+        ctx.save();
+        ctx.strokeStyle = '#3b2414';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(lanPivotX, lanPivotY);
+        ctx.lineTo(lanX, lanY - 72);
+        ctx.stroke();
+
+        ctx.translate(lanX, lanY);
+        ctx.rotate(swayAng);
+        // Warm glow inside glass panes
+        const lGlow = ctx.createRadialGradient(0, 6, 8, 0, 6, 175);
+        lGlow.addColorStop(0.0, 'rgba(255, 224, 152, 0.42)');
+        lGlow.addColorStop(0.42, 'rgba(218, 126, 52, 0.16)');
+        lGlow.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = lGlow;
+        ctx.beginPath();
+        ctx.arc(0, 6, 175, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Brass dome cap
+        ctx.fillStyle = '#8d5b24';
+        ctx.beginPath();
+        ctx.moveTo(-48, -42);
+        ctx.bezierCurveTo(-40, -76, -12, -88, 0, -96);
+        ctx.bezierCurveTo(12, -88, 40, -76, 48, -42);
+        ctx.closePath();
+        ctx.fill();
+        // Glass body panes
+        const glassG = ctx.createLinearGradient(-38, 0, 38, 0);
+        glassG.addColorStop(0.0, 'rgba(182, 108, 46, 0.72)');
+        glassG.addColorStop(0.48, 'rgba(255, 226, 162, 0.86)');
+        glassG.addColorStop(1.0, 'rgba(164, 92, 40, 0.70)');
+        ctx.fillStyle = glassG;
+        ctx.beginPath();
+        ctx.moveTo(-40, -40);
+        ctx.lineTo(40, -40);
+        ctx.lineTo(30, 56);
+        ctx.lineTo(-30, 56);
+        ctx.closePath();
+        ctx.fill();
+        // Frame mullions
+        ctx.strokeStyle = '#3c210e';
+        ctx.lineWidth = 4.2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-18, -40);
+        ctx.lineTo(-14, 56);
+        ctx.moveTo(18, -40);
+        ctx.lineTo(14, 56);
+        ctx.stroke();
+        // Small inner candle flame
+        drawCandleFlame(0, 38, 0.72, t, 8.1, 1.0);
+        // Bottom finial
+        ctx.fillStyle = '#6f4419';
+        ctx.fillRect(-34, 56, 68, 10);
+        ctx.beginPath();
+        ctx.moveTo(-22, 66);
+        ctx.lineTo(22, 66);
+        ctx.lineTo(0, 92);
+        ctx.closePath();
+        ctx.fill();
+
+        // Frosted etched "A · V · S" filigree directly on central glass pane
+        ctx.fillStyle = 'rgba(66, 30, 14, 0.72)';
+        ctx.font = `700 12px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('A·V·S', 0, -4);
+        ctx.restore();
+
+        // Lone firefly spiraling lazily around the lantern
+        const fAng = t * 1.45;
+        const ffx = lanX + Math.cos(fAng) * 98;
+        const ffy = lanY + Math.sin(fAng * 1.7) * 52;
+        const fg = ctx.createRadialGradient(ffx, ffy, 1, ffx, ffy, 20);
+        fg.addColorStop(0.0, 'rgba(255, 244, 186, 0.92)');
+        fg.addColorStop(0.4, 'rgba(248, 192, 88, 0.35)');
+        fg.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(ffx, ffy, 20, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // ACT III (11.820 - 17.760s): Ruined Pavilion & Fracturing Glass Heart
+      // =====================================================================
+      function drawHeartPath(cx, cy, size) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + size * 0.85);
+        ctx.bezierCurveTo(cx - size * 1.25, cy + size * 0.15, cx - size * 1.15, cy - size * 0.95, cx, cy - size * 0.32);
+        ctx.bezierCurveTo(cx + size * 1.15, cy - size * 0.95, cx + size * 1.25, cy + size * 0.15, cx, cy + size * 0.85);
+        ctx.closePath();
+      }
+
+      function drawAct3(t, alpha) {
+        if (alpha <= 0.004) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        const u = clamp((t - 11.82) / 5.94, 0, 1);
+        const push = easeInOutSine(u);
+        const camScale = lerp(1.00, 1.10, push);
+        const camY = lerp(28, -24, push);
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(camScale, camScale);
+        ctx.translate(-W / 2, -H / 2 + camY);
+
+        const moonX = lerp(525, 560, push);
+        const moonY = lerp(705, 680, push);
+        drawSkyAndMoon(t, moonX, moonY, 0.90, 0.28);
+
+        // Dramatic feathered shafts piercing the ruined pavilion arch
+        drawFeatheredShaft(moonX, moonY + 12, 540, 1460, 120, 580, [224, 178, 176], 0.14);
+
+        // Distant ruins & dark cypress silhouettes
+        drawDistantSkyline(t, 1180, 0.82);
+
+        // Ruined courtyard sandstone columns framing the altar
+        const colG = ctx.createLinearGradient(0, 520, 0, 1480);
+        colG.addColorStop(0.0, '#2a0d17');
+        colG.addColorStop(1.0, '#12040a');
+        ctx.fillStyle = colG;
+        ctx.fillRect(105, 590, 68, 860);
+        ctx.fillRect(W - 173, 660, 68, 790);
+        // Crumbled broken arch tops
+        ctx.beginPath();
+        ctx.moveTo(86, 590);
+        ctx.lineTo(192, 590);
+        ctx.lineTo(186, 548);
+        ctx.lineTo(148, 564);
+        ctx.lineTo(118, 534);
+        ctx.lineTo(94, 566);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(W - 190, 660);
+        ctx.lineTo(W - 86, 660);
+        ctx.lineTo(W - 96, 616);
+        ctx.lineTo(W - 144, 636);
+        ctx.lineTo(W - 176, 608);
+        ctx.closePath();
+        ctx.fill();
+
+        // Trailing ivy vines swaying down columns
+        ctx.strokeStyle = 'rgba(34, 48, 30, 0.88)';
+        ctx.lineWidth = 3.0;
+        for (let v = 0; v < 4; v++) {
+          const vx = v < 2 ? 120 + v * 36 : W - 165 + (v - 2) * 38;
+          const sway = Math.sin(t * 1.1 + v * 1.8) * 14;
+          ctx.beginPath();
+          ctx.moveTo(vx, 580 + (v > 1 ? 70 : 0));
+          ctx.bezierCurveTo(vx + sway * 0.4, 720, vx - sway * 0.5, 860, vx + sway, 980);
+          ctx.stroke();
+        }
+
+        // Shallow wet reflecting pool around stone plinth
+        drawReflectingPool(t, 1295, 625, 540, 0.45, 0.30);
+
+        // Cracked courtyard floor edge lines
+        ctx.strokeStyle = 'rgba(18, 6, 12, 0.65)';
+        ctx.lineWidth = 2.2;
+        for (const cr of CRACKS) {
+          ctx.beginPath();
+          ctx.moveTo(cr.sx, cr.sy);
+          for (const [px, py] of cr.segs) ctx.lineTo(px, py);
+          ctx.stroke();
+        }
+
+        // Carved mossy sandstone pedestal in center foreground
+        const px = 540, py = 1235;
+        const pedG = ctx.createLinearGradient(px - 150, py, px + 150, py);
+        pedG.addColorStop(0.0, '#1f0b12');
+        pedG.addColorStop(0.45, '#461e28');
+        pedG.addColorStop(0.75, '#34141d');
+        pedG.addColorStop(1.0, '#16060b');
+        ctx.fillStyle = pedG;
+        ctx.fillRect(px - 102, py, 204, 240);
+        ctx.fillRect(px - 134, py - 24, 268, 28);
+        ctx.fillRect(px - 152, py + 232, 304, 34);
+        ctx.strokeStyle = 'rgba(232, 184, 128, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px - 134, py - 24, 268, 28);
+
+        // Closed Ghalib leather folio resting beside the pedestal base corner
+        ctx.save();
+        ctx.translate(px - 88, py - 32);
+        ctx.rotate(-0.08);
+        ctx.fillStyle = '#4e1222';
+        ctx.fillRect(-38, -10, 76, 18);
+        ctx.strokeStyle = 'rgba(240, 194, 114, 0.50)';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(-38, -10, 76, 18);
+        ctx.restore();
+
+        // HERO OBJECT: Translucent Crimson Glass Heart-Lantern
+        //   12.22 - 15.15s: Intact glowing heart pulsing softly to RMS
+        //   15.20 - 16.65s: Glowing kintsugi-gold cracks race across surface
+        //   16.66 - 17.76s: SHATTERS on "ujad jaaye" into shards & drifting embers!
+        const hx = px;
+        const hy = py - 132 + Math.sin(t * 1.4) * 5;
+        const crackP = smooth((t - 15.18) / 1.38);
+        const shatterT = Math.max(0, t - 16.64);
+        const shattered = shatterT > 0;
+        const hSize = 98;
+        const rms = sampleRMS(t);
+
+        // Brass pedestal cradle under the heart-lantern
+        ctx.fillStyle = '#7e4d1e';
+        ctx.beginPath();
+        ctx.ellipse(px, py - 28, 56, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (!shattered) {
+          // Warm internal aura pulsing with voice energy
+          const auraR = 260 + rms * 140;
+          const hg = ctx.createRadialGradient(hx, hy, 12, hx, hy, auraR);
+          hg.addColorStop(0.0, rgba([255, 196, 122], 0.42 + crackP * 0.28));
+          hg.addColorStop(0.38, rgba([192, 42, 68], 0.28 + crackP * 0.16));
+          hg.addColorStop(0.75, rgba([98, 16, 36], 0.10));
+          hg.addColorStop(1.0, 'rgba(0,0,0,0)');
+          ctx.fillStyle = hg;
+          ctx.beginPath();
+          ctx.arc(hx, hy, auraR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Translucent crimson glass heart fill
+          drawHeartPath(hx, hy, hSize);
+          const heartG = ctx.createRadialGradient(hx - 22, hy - 26, 8, hx, hy, hSize * 1.25);
+          heartG.addColorStop(0.0, 'rgba(255, 178, 152, 0.85)');
+          heartG.addColorStop(0.35, 'rgba(196, 32, 62, 0.88)');
+          heartG.addColorStop(0.80, 'rgba(92, 12, 30, 0.94)');
+          heartG.addColorStop(1.0, 'rgba(38, 4, 14, 0.96)');
+          ctx.fillStyle = heartG;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(250, 206, 140, 0.65)';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+
+          // Specular glass crescent highlight
+          ctx.strokeStyle = 'rgba(255, 240, 224, 0.42)';
+          ctx.lineWidth = 4.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(hx - 36, hy - 20, 26, Math.PI * 1.05, Math.PI * 1.62);
+          ctx.stroke();
+
+          // Kintsugi gold fissures racing across heart (15.18 - 16.64s)
+          if (crackP > 0.01) {
+            ctx.save();
+            drawHeartPath(hx, hy, hSize);
+            ctx.clip();
+            const fissures = [
+              [[0, -34], [-18, -6], [8, 22], [-10, 68]],
+              [[-18, -6], [-56, -22], [-86, -4]],
+              [[8, 22], [44, 6], [78, 34]],
+              [[8, 22], [28, 56], [42, 86]],
+              [[-18, -6], [-42, 34], [-62, 58]]
+            ];
+            for (let fi = 0; fi < fissures.length; fi++) {
+              const pts = fissures[fi];
+              const fp = clamp((crackP - fi * 0.12) / 0.55, 0, 1);
+              if (fp <= 0.01) continue;
+              const segCount = pts.length - 1;
+              ctx.strokeStyle = rgba([255, 224, 134], 0.95 * fp);
+              ctx.lineWidth = 3.2 + fi * 0.3;
+              ctx.shadowColor = '#ffbe4f';
+              ctx.shadowBlur = 16;
+              ctx.beginPath();
+              ctx.moveTo(hx + pts[0][0], hy + pts[0][1]);
+              for (let s = 1; s <= segCount; s++) {
+                const segP = clamp(fp * segCount - (s - 1), 0, 1);
+                if (segP <= 0) break;
+                const nx = lerp(pts[s - 1][0], pts[s][0], segP);
+                const ny = lerp(pts[s - 1][1], pts[s][1], segP);
+                ctx.lineTo(hx + nx, hy + ny);
+              }
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        } else {
+          // SHATTER FLASH + FLYING SHARDS & DRIFTING EMBERS ("ujad jaaye" @ 16.64s!)
+          const flashA = Math.max(0, 1 - shatterT / 0.42);
+          if (flashA > 0.01) {
+            const fl = ctx.createRadialGradient(hx, hy, 8, hx, hy, 290);
+            fl.addColorStop(0.0, rgba([255, 232, 168], flashA * 0.72));
+            fl.addColorStop(0.45, rgba([222, 68, 76], flashA * 0.30));
+            fl.addColorStop(1.0, 'rgba(0,0,0,0)');
+            ctx.fillStyle = fl;
+            ctx.beginPath();
+            ctx.arc(hx, hy, 290, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Remaining faint glowing hollow core dust
+          const coreA = clamp(1 - shatterT / 1.2, 0, 1);
+          if (coreA > 0.01) {
+            ctx.strokeStyle = rgba([255, 206, 128], coreA * 0.25);
+            ctx.setLineDash([7, 10]);
+            ctx.lineWidth = 2;
+            drawHeartPath(hx, hy, hSize);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          // Glass shards tumbling outward under gentle gravity
+          for (const sh of SHARDS) {
+            const sx = hx + sh.x0 + sh.vx * shatterT;
+            const sy = hy + sh.y0 + sh.vy * shatterT + 0.5 * sh.gravity * shatterT * shatterT;
+            const sAlpha = clamp(1 - shatterT / 1.65, 0, 1);
+            if (sAlpha <= 0.01) continue;
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(sh.rot0 + sh.rotSpd * shatterT);
+            ctx.fillStyle = rgba([188, 28, 56], sAlpha * 0.85);
+            ctx.beginPath();
+            sh.points.forEach(([px0, py0], idx) => {
+              if (idx === 0) ctx.moveTo(px0 * sh.size, py0 * sh.size);
+              else ctx.lineTo(px0 * sh.size, py0 * sh.size);
+            });
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = rgba(sh.goldEdge ? [255, 218, 134] : [255, 210, 215], sAlpha * 0.78);
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.restore();
+          }
+          // Un-inhabited heart embers spiraling upward & fading away
+          for (const em of HEART_EMBERS) {
+            const ex = hx + Math.cos(em.ang) * em.spd * Math.pow(shatterT, 0.78) + Math.sin(t * 2.2 + em.phase) * 18;
+            const ey = hy + Math.sin(em.ang) * em.spd * 0.5 * shatterT - em.lift * shatterT;
+            const ea = clamp(1 - shatterT / 1.75, 0, 1);
+            if (ea <= 0.01) continue;
+            ctx.fillStyle = rgba(em.gold ? [255, 216, 128] : [224, 62, 86], ea * 0.90);
+            ctx.beginPath();
+            ctx.arc(ex, ey, em.r * (0.5 + 0.5 * ea), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Faint rose petals resting on the pedestal rim
+        drawRosePetal(px + 92, py - 24, 11, 0.4, 0.2, [158, 24, 46], 0.9);
+        drawRosePetal(px + 72, py - 20, 9, -0.7, 0.6, [196, 56, 78], 0.85);
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // ACT IV (17.340 - 21.931250s): Decorated Marble Qabr & Dying Diyas
+      // =====================================================================
+      function drawAct4(t, alpha) {
+        if (alpha <= 0.004) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        const u = clamp((t - 17.34) / 4.59125, 0, 1);
+        // Gentle pull-back on outro to leave lone marble tomb in vast silence
+        const pull = easeInOutSine(u);
+        const camScale = lerp(1.07, 0.98, pull);
+        const camY = lerp(-24, 16, pull);
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(camScale, camScale);
+        ctx.translate(-W / 2, -H / 2 + camY);
+
+        // Cold shift deepens sharply after "koi zinda nahi hota" (19.10 - 20.62s)
+        const coldShift = lerp(0.32, 0.86, smooth((t - 19.05) / 1.85));
+        const moonX = 540;
+        const moonY = 715;
+        drawSkyAndMoon(t, moonX, moonY, 0.96, coldShift);
+
+        // Soft cold moonlight beam directly onto the marble memorial stone
+        drawFeatheredShaft(moonX, moonY + 18, 540, 1520, 155, 620, mixRGB([236, 198, 178], [202, 210, 238], coldShift), 0.19);
+
+        drawDistantSkyline(t, 1175, 0.72);
+
+        // Organic overhanging weeping willow boughs & feathered drooping foliage
+        ctx.save();
+        const drawWillowSide = (isRight) => {
+          const dir = isRight ? -1 : 1;
+          const edgeX = isRight ? W : 0;
+          ctx.fillStyle = '#0c0308';
+          // Curved gnarled arching trunk & upper limb
+          ctx.beginPath();
+          ctx.moveTo(edgeX, 1480);
+          ctx.bezierCurveTo(edgeX + dir * 72, 1180, edgeX + dir * 48, 860, edgeX + dir * 18, 560);
+          ctx.bezierCurveTo(edgeX + dir * 110, 620, edgeX + dir * 215, 680, edgeX + dir * 290, 745);
+          ctx.bezierCurveTo(edgeX + dir * 210, 700, edgeX + dir * 115, 665, edgeX + dir * 82, 705);
+          ctx.bezierCurveTo(edgeX + dir * 102, 960, edgeX + dir * 118, 1240, edgeX + dir * 85, 1480);
+          ctx.closePath();
+          ctx.fill();
+
+          // Soft drooping willow leaf garlands
+          for (let b = 0; b < 11; b++) {
+            const bu = b / 10;
+            const anchorX = edgeX + dir * lerp(24, 275, bu);
+            const anchorY = lerp(575, 735, Math.pow(bu, 0.85)) + Math.sin(bu * 5) * 18;
+            const strandLen = 300 + (b % 3) * 85 - bu * 95;
+            const sway = Math.sin(t * 0.82 + b * 0.85 + (isRight ? 1.4 : 0)) * (14 + bu * 8);
+            const endX = anchorX + sway;
+            const endY = anchorY + strandLen;
+
+            // Thin graceful stem
+            ctx.strokeStyle = 'rgba(18, 7, 13, 0.90)';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(anchorX, anchorY);
+            ctx.bezierCurveTo(anchorX + sway * 0.25, anchorY + strandLen * 0.35, anchorX + sway * 0.72, anchorY + strandLen * 0.72, endX, endY);
+            ctx.stroke();
+
+            // Tapered tiny willow leaves clustering along each drooping tendril
+            const leaves = 10;
+            for (let li = 1; li <= leaves; li++) {
+              const lu = li / leaves;
+              const lx = lerp(anchorX, endX, lu) + Math.sin(lu * 3.1) * sway * 0.16;
+              const ly = lerp(anchorY, endY, lu);
+              const lSide = (li % 2 === 0 ? 1 : -1);
+              ctx.save();
+              ctx.translate(lx, ly);
+              ctx.rotate(lSide * 0.42 + sway * 0.01);
+              ctx.fillStyle = li % 3 === 0 ? 'rgba(26, 13, 22, 0.86)' : 'rgba(14, 5, 11, 0.90)';
+              ctx.beginPath();
+              ctx.ellipse(lSide * 7, 0, 12, 3.6, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+        };
+        drawWillowSide(false);
+        drawWillowSide(true);
+        ctx.restore();
+
+        // Dark courtyard stone terrace + wet reflecting puddle in foreground
+        const groundY = 1235;
+        const terrG = ctx.createLinearGradient(0, groundY, 0, H);
+        terrG.addColorStop(0.0, rgba(mixRGB([42, 16, 24], [24, 18, 30], coldShift), 1));
+        terrG.addColorStop(0.45, rgba(mixRGB([22, 8, 14], [12, 9, 18], coldShift), 1));
+        terrG.addColorStop(1.0, '#070206');
+        ctx.fillStyle = terrG;
+        ctx.fillRect(0, groundY, W, H - groundY);
+
+        // Foreground puddle reflecting moonlight & warm diya shimmer
+        const poolY = 1565;
+        drawReflectingPool(t, poolY, H - poolY, 540, lerp(0.55, 0.14, coldShift), coldShift);
+
+        // 7 Clay Diyas warmth schedule — they fade one by one after 19.10s, leaving only 1 faint ember!
+        const diyaPositions = [
+          [-265, 116], [-185, 144], [-98, 158], [0, 162], [98, 158], [185, 144], [265, 116]
+        ];
+        const diyaFadeOrder = [0, 6, 1, 5, 2, 4, 3]; // outer pairs die first, center last
+        const diyaIntensity = diyaPositions.map((_, idx) => {
+          const rank = diyaFadeOrder.indexOf(idx);
+          const startFade = 19.05 + rank * 0.30;
+          const minFloor = idx === 3 ? 0.22 : 0.0;
+          return lerp(1.0, minFloor, smooth((t - startFade) / 0.65));
+        });
+        const avgWarmth = diyaIntensity.reduce((a, b) => a + b, 0) / diyaIntensity.length;
+
+        // Ambient warm bounce on ground around decorated qabr
+        const bounce = ctx.createRadialGradient(540, 1410, 40, 540, 1410, 430);
+        bounce.addColorStop(0.0, rgba([255, 178, 92], 0.26 * avgWarmth));
+        bounce.addColorStop(0.55, rgba([168, 52, 48], 0.10 * avgWarmth));
+        bounce.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = bounce;
+        ctx.fillRect(0, 1120, W, 620);
+
+        // CARVED WHITE-AND-SLATE MARBLE QABR (centered, monumental, deeply dignified)
+        const qx = 540, qy = 1350;
+        // Ground contact shadow
+        ctx.fillStyle = 'rgba(4, 1, 4, 0.72)';
+        ctx.beginPath();
+        ctx.ellipse(qx, qy + 122, 345, 58, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Lower wide stepped plinth (hosts DIEGETIC MARK 3: chiseled "AVS")
+        const stepG = ctx.createLinearGradient(qx - 295, qy + 42, qx + 295, qy + 42);
+        stepG.addColorStop(0.0, '#2c222d');
+        stepG.addColorStop(0.32, rgba(mixRGB([112, 88, 96], [86, 86, 108], coldShift), 1));
+        stepG.addColorStop(0.68, rgba(mixRGB([92, 68, 76], [70, 72, 94], coldShift), 1));
+        stepG.addColorStop(1.0, '#231b26');
+        ctx.fillStyle = stepG;
+        ctx.beginPath();
+        ctx.moveTo(qx - 290, qy + 48);
+        ctx.lineTo(qx + 290, qy + 48);
+        ctx.lineTo(qx + 324, qy + 114);
+        ctx.lineTo(qx - 324, qy + 114);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = rgba(mixRGB([244, 214, 178], [198, 206, 228], coldShift), 0.28);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Front riser bevel for crisp architectural solidity
+        ctx.fillStyle = rgba(mixRGB([58, 42, 48], [38, 38, 56], coldShift), 1);
+        ctx.fillRect(qx - 324, qy + 114, 648, 26);
+
+        // DIEGETIC MARK 3: Chiseled recessed mason mark "AVS" on marble plinth front riser
+        ctx.save();
+        ctx.font = `600 14px ${SERIF}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(18, 12, 18, 0.72)';
+        ctx.fillText('A · V · S', qx, qy + 128);
+        ctx.fillStyle = rgba(mixRGB([236, 198, 148], [196, 204, 228], coldShift), 0.34);
+        ctx.fillText('A · V · S', qx, qy + 126.8);
+        ctx.restore();
+
+        // Upper marble sarcophagus body
+        const bodyG = ctx.createLinearGradient(qx - 215, qy - 54, qx + 215, qy + 58);
+        bodyG.addColorStop(0.0, '#443540');
+        bodyG.addColorStop(0.38, rgba(mixRGB([198, 176, 168], [156, 162, 188], coldShift), 1));
+        bodyG.addColorStop(0.70, rgba(mixRGB([148, 124, 122], [116, 124, 148], coldShift), 1));
+        bodyG.addColorStop(1.0, '#362a34');
+        ctx.fillStyle = bodyG;
+        ctx.beginPath();
+        ctx.moveTo(qx - 205, qy - 36);
+        ctx.lineTo(qx + 205, qy - 36);
+        ctx.lineTo(qx + 236, qy + 48);
+        ctx.lineTo(qx - 236, qy + 48);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 238, 220, 0.25)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // Domed top marble ridge (classic Mughal cenotaph silhouette)
+        const topG = ctx.createLinearGradient(qx, qy - 98, qx, qy - 26);
+        topG.addColorStop(0.0, rgba(mixRGB([232, 212, 198], [196, 204, 228], coldShift), 1));
+        topG.addColorStop(1.0, rgba(mixRGB([142, 114, 112], [108, 114, 138], coldShift), 1));
+        ctx.fillStyle = topG;
+        ctx.beginPath();
+        ctx.moveTo(qx - 188, qy - 36);
+        ctx.bezierCurveTo(qx - 140, qy - 96, qx + 140, qy - 96, qx + 188, qy - 36);
+        ctx.closePath();
+        ctx.fill();
+        // Delicate carved central lotus spine
+        ctx.strokeStyle = 'rgba(255, 240, 220, 0.34)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(qx - 140, qy - 52);
+        ctx.quadraticCurveTo(qx, qy - 84, qx + 140, qy - 52);
+        ctx.stroke();
+
+        // Arched headstone tablet behind cenotaph with recessed bevel & carved filigree
+        drawMughalArchSilhouette(qx, qy - 32, 116, 168, rgba(mixRGB([126, 104, 104], [92, 98, 120], coldShift), 1), 0.34);
+        drawMughalArchSilhouette(qx, qy - 38, 92, 138, rgba(mixRGB([176, 152, 146], [134, 142, 168], coldShift), 1), 0.24);
+        drawMughalArchSilhouette(qx, qy - 44, 72, 112, rgba(mixRGB([148, 124, 122], [112, 118, 144], coldShift), 1), 0.20);
+        // Subtle engraved crescent (drawn with proper crescent arcs) & floral dot
+        ctx.save();
+        ctx.fillStyle = rgba(mixRGB([246, 206, 132], [202, 212, 236], coldShift), 0.56);
+        ctx.beginPath();
+        ctx.arc(qx, qy - 122, 14, 0.35, Math.PI * 1.65, false);
+        ctx.arc(qx + 5, qy - 122, 11, Math.PI * 1.55, 0.45, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        // Delicate carved stone horizontal accent lines on headstone
+        ctx.strokeStyle = rgba(mixRGB([236, 202, 168], [192, 200, 224], coldShift), 0.28);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(qx - 22, qy - 92);
+        ctx.lineTo(qx + 22, qy - 92);
+        ctx.moveTo(qx - 16, qy - 80);
+        ctx.lineTo(qx + 16, qy - 80);
+        ctx.stroke();
+
+        // Continuous braided jasmine-leaf & rose garland vine draping across stone
+        ctx.strokeStyle = 'rgba(30, 44, 24, 0.90)';
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(qx - 198, qy - 18);
+        ctx.bezierCurveTo(qx - 100, qy + 24, qx + 100, qy + 24, qx + 198, qy - 18);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(qx - 246, qy + 56);
+        ctx.quadraticCurveTo(qx - 120, qy + 70, qx, qy + 56);
+        ctx.quadraticCurveTo(qx + 120, qy + 70, qx + 246, qy + 56);
+        ctx.stroke();
+
+        // Decorative scalloped crimson & ivory rose garlands draped lavishly across the qabr
+        const garlandCols = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0];
+        for (let i = 0; i < garlandCols.length; i++) {
+          const gu = i / (garlandCols.length - 1);
+          const gx = lerp(qx - 196, qx + 196, gu);
+          const sag = Math.sin(gu * Math.PI) * 32;
+          const gy = qy - 18 + sag;
+          drawRoseBloom(gx, gy, 14 + (i % 2) * 3, gu * 2.2, garlandCols[i]);
+        }
+        // Second rich drape along plinth edge
+        for (let i = 0; i < 9; i++) {
+          const gu = i / 8;
+          const gx = lerp(qx - 245, qx + 245, gu);
+          const gy = qy + 56 + Math.sin(gu * Math.PI * 2) * 7;
+          drawRoseBloom(gx, gy, 12 + (i % 3 === 0 ? 3 : 0), gu * 3.1, i % 3 === 1 ? 1 : 0);
+        }
+
+        // Scattered crimson & gold petals blanketing top & base
+        for (const gp of QABR_PETALS) {
+          drawRosePetal(qx + gp.ox, qy + gp.oy, gp.size, gp.rot, 0.3, gp.col, gp.alpha);
+        }
+
+        // 7 Flickering Clay Diyas symmetrically arranged across the marble steps
+        for (let i = 0; i < diyaPositions.length; i++) {
+          const [ox, oy] = diyaPositions[i];
+          const dx = qx + ox;
+          const dy = qy + oy;
+          const inten = diyaIntensity[i];
+          // Clay saucer bowl
+          ctx.fillStyle = '#5c2f1d';
+          ctx.beginPath();
+          ctx.ellipse(dx, dy, 20, 8.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#925232';
+          ctx.beginPath();
+          ctx.ellipse(dx, dy - 2, 16, 5.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (inten > 0.02) {
+            drawCandleFlame(dx, dy - 5, 0.56, t, i * 2.3 + 4.1, inten);
+          } else {
+            // Delicate curling smoke ribbon after each diya snuffs out
+            const rank = diyaFadeOrder.indexOf(i);
+            const snuffAge = Math.max(0, t - (19.05 + rank * 0.30 + 0.50));
+            const sAlpha = smooth(snuffAge / 0.25) * (1 - smooth((snuffAge - 0.9) / 1.2)) * 0.26;
+            drawCurlySmokeWisp(dx, dy - 8, t, 85 + snuffAge * 24, 14, i * 3.1, sAlpha, [214, 212, 224]);
+          }
+        }
+
+        // SOLITARY ETHEREAL GOLDEN SPARK rising from the stone & dissolving ("koi zinda nahi hota")
+        if (t > 19.35) {
+          const su = clamp((t - 19.35) / 1.75, 0, 1);
+          const sx = qx + Math.sin(su * 5.2) * 28;
+          const sy = lerp(qy - 64, qy - 430, easeOutCubic(su));
+          const sa = Math.sin(su * Math.PI) * 0.92;
+          const spG = ctx.createRadialGradient(sx, sy, 1, sx, sy, 34 * (1 - su * 0.4));
+          spG.addColorStop(0.0, rgba([255, 248, 216], sa));
+          spG.addColorStop(0.4, rgba([248, 198, 108], sa * 0.55));
+          spG.addColorStop(1.0, 'rgba(0,0,0,0)');
+          ctx.fillStyle = spG;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 34 * (1 - su * 0.4), 0, Math.PI * 2);
+          ctx.fill();
+          drawFourPointStar(sx, sy, 11 * (1 - su * 0.45), '#fff6dc', sa, su * 1.4);
+        }
+
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // GLOBAL ATMOSPHERE: Falling Petals, Gold Dust Motes, Vignette & Grain
+      // =====================================================================
+      function drawAmbientParticles(t) {
+        // Suspended slow-motion dip right in the dramatic silence before Ghalib (14.36 - 14.82s)
+        const freezeFactor = 1 - 0.72 * fadeEnv(t, 14.32, 14.92, 0.16, 0.18);
+        // Subtle gentle drift time warp (pure deterministic)
+        const effT = t - (1 - freezeFactor) * 0.12;
+
+        // Floating golden dust motes pulsing softly with RMS
+        const rms = sampleRMS(t);
+        for (const m of MOTES) {
+          const mx = ((m.x + effT * m.vx + Math.sin(effT * m.freq + m.phase) * 22) % W + W) % W;
+          const my = ((m.y + effT * m.vy) % (H - 120) + (H - 120)) % (H - 120) + 60;
+          const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(effT * (m.freq * 1.3) + m.phase));
+          const a = twinkle * (0.28 + rms * 0.72);
+          ctx.fillStyle = rgba(m.warm ? [255, 214, 134] : [232, 224, 240], a);
+          ctx.beginPath();
+          ctx.arc(mx, my, m.r * (0.85 + rms * 0.9), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Tumbling crimson rose petals across the full vertical depth
+        for (const p of PETALS) {
+          const px = ((p.x0 + effT * p.vx + Math.sin(effT * p.swayFreq + p.phase) * p.swayAmp) % (W + 240) + (W + 240)) % (W + 240) - 120;
+          const py = ((p.y0 + effT * p.vy) % (H + 240) + (H + 240)) % (H + 240) - 120;
+          const rot = p.rot0 + effT * p.rotSpd;
+          const flip = effT * p.flipFreq + p.phase;
+          drawRosePetal(px, py, p.size, rot, flip, p.col, p.alpha * (0.65 + 0.35 * p.depth));
+        }
+      }
+
+      // =====================================================================
+      // POETIC SERIF TYPOGRAPHY (Instagram Reels Safe Zone: y = 310..520)
+      // Keeps full lower 68% of canvas unobstructed for visual storytelling!
+      // =====================================================================
+      function drawTypography(t) {
+        let active = null;
+        let alpha = 0;
+        for (const block of LYRICS) {
+          const a = fadeEnv(t, block.s, block.e, block.fin, block.fout);
+          if (a > 0.004) {
+            active = block;
+            alpha = a;
+            break;
+          }
+        }
+        if (!active || alpha <= 0.004) return;
+
+        ctx.save();
+        // Soft wide elliptical feathered scrim behind lyric band (zero box clipping!)
+        ctx.save();
+        ctx.translate(528, 390);
+        ctx.scale(1.0, 0.48);
+        const scrim = ctx.createRadialGradient(0, 0, 30, 0, 0, 490);
+        scrim.addColorStop(0.0, rgba([10, 2, 7], 0.56 * alpha));
+        scrim.addColorStop(0.55, rgba([10, 2, 7], 0.24 * alpha));
+        scrim.addColorStop(1.0, 'rgba(10,2,7,0)');
+        ctx.fillStyle = scrim;
+        ctx.beginPath();
+        ctx.arc(0, 0, 490, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const riseY = (1 - easeOutCubic(clamp((t - active.s) / 0.28, 0, 1))) * 14;
+        const centerX = 528; // shifted slightly left to comfortably clear right-side action icons
+        const baseCenterY = 392 + riseY;
+
+        // Subtle gold eyebrow rule + poet name for literary introduction beats
+        if (active.poet && active.poetBadgeOnly) {
+          ctx.globalAlpha = alpha * 0.90;
+          ctx.fillStyle = '#e8ba62';
+          ctx.font = `600 20px ${SANS}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(active.poet.split('').join(' '), centerX, baseCenterY - 96);
+          ctx.strokeStyle = 'rgba(232, 186, 98, 0.42)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(centerX - 108, baseCenterY - 76);
+          ctx.lineTo(centerX - 18, baseCenterY - 76);
+          ctx.moveTo(centerX + 18, baseCenterY - 76);
+          ctx.lineTo(centerX + 108, baseCenterY - 76);
+          ctx.stroke();
+          drawFourPointStar(centerX, baseCenterY - 76, 6.5, '#f6d482', alpha * 0.85, t * 0.7);
+        }
+
+        // Render word-by-word karaoke-lit literary serif lines
+        const lineCount = active.lines.length;
+        const lineGap = 70;
+        const startY = baseCenterY - ((lineCount - 1) * lineGap) / 2;
+
+        ctx.textBaseline = 'middle';
+        for (let li = 0; li < lineCount; li++) {
+          const line = active.lines[li];
+          const ly = startY + li * lineGap;
+          ctx.font = `600 ${line.size}px ${SERIF}`;
+
+          // Measure full line width for exact centered placement
+          const spaceW = ctx.measureText(' ').width * 1.12;
+          const widths = line.words.map((w) => ctx.measureText(w.txt).width);
+          const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, line.words.length - 1);
+
+          let cx = centerX - totalW / 2;
+          for (let wi = 0; wi < line.words.length; wi++) {
+            const w = line.words[wi];
+            const ww = widths[wi];
+
+            // Compute smooth word illumination state
+            const lit = smooth((t - w.s + 0.04) / 0.14);
+            const activeNow = fadeEnv(t, w.s - 0.04, w.e + 0.10, 0.08, 0.12);
+
+            const upcomingRGB = [226, 204, 190];
+            const spokenRGB = w.em ? [248, 210, 122] : [252, 242, 230];
+            const col = mixRGB(upcomingRGB, spokenRGB, lit);
+            const wordAlpha = alpha * lerp(0.58, 1.0, lit);
+
+            ctx.save();
+            ctx.textAlign = 'left';
+            ctx.globalAlpha = wordAlpha;
+            ctx.shadowColor = activeNow > 0.25 && w.em ? 'rgba(246, 186, 82, 0.52)' : 'rgba(10, 2, 6, 0.90)';
+            ctx.shadowBlur = activeNow > 0.25 && w.em ? 20 : 12;
+            ctx.shadowOffsetY = 2;
+            ctx.fillStyle = rgba(col, 1);
+            ctx.fillText(w.txt, cx, ly - activeNow * 2.5);
+            ctx.restore();
+
+            cx += ww + spaceW;
+          }
+        }
+
+        // Delicate twinkling ornamental diamond rule + micro poet signature below couplets
+        const divY = startY + (lineCount - 1) * lineGap + 56;
+        ctx.globalAlpha = alpha * 0.72;
+        const tw = 0.72 + 0.28 * Math.sin(t * 4.2);
+        drawFourPointStar(centerX, divY, 7.5 * tw, '#f4ca70', alpha * 0.85, Math.sin(t * 0.8) * 0.2);
+        ctx.strokeStyle = 'rgba(244, 202, 112, 0.26)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 110, divY);
+        ctx.lineTo(centerX - 20, divY);
+        ctx.moveTo(centerX + 20, divY);
+        ctx.lineTo(centerX + 110, divY);
+        ctx.stroke();
+
+        if (active.poet && !active.poetBadgeOnly) {
+          ctx.globalAlpha = alpha * 0.68;
+          ctx.fillStyle = '#e5be82';
+          ctx.font = `italic 23px ${SERIF}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(active.poet, centerX, divY + 32);
+        }
+
+        ctx.restore();
+      }
+
+      // =====================================================================
+      // MAIN DETERMINISTIC RENDER LOOP (pure function of t)
+      // =====================================================================
+      function renderFrame(tInput) {
+        const t = clamp(Number.isFinite(tInput) ? tInput : 0, 0, DURATION);
+
+        // Clear base wine-dark void
+        ctx.fillStyle = '#090206';
+        ctx.fillRect(0, 0, W, H);
+
+        // Seamless overlapping cross-dissolve act weights
+        const a1 = 1 - smooth((t - 5.58) / 0.54);
+        const a2 = smooth((t - 5.58) / 0.54) * (1 - smooth((t - 11.78) / 0.50));
+        const a3 = smooth((t - 11.78) / 0.50) * (1 - smooth((t - 17.28) / 0.52));
+        const a4 = smooth((t - 17.28) / 0.52);
+
+        drawAct1(t, a1);
+        drawAct2(t, a2);
+        drawAct3(t, a3);
+        drawAct4(t, a4);
+
+        // Global tumbling petals & RMS-breathing gold motes unifying all 4 acts
+        drawAmbientParticles(t);
+
+        // Soft filmic burgundy-black vignette framing every shot
+        const vig = ctx.createRadialGradient(W / 2, H * 0.48, 360, W / 2, H * 0.50, 1210);
+        vig.addColorStop(0.0, 'rgba(0,0,0,0)');
+        vig.addColorStop(0.68, 'rgba(10,2,6,0.28)');
+        vig.addColorStop(1.0, 'rgba(5,1,4,0.72)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle deterministic grain texture (low opacity, zero flicker)
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        const pat = ctx.createPattern(grainCanvas, 'repeat');
+        if (pat) {
+          ctx.fillStyle = pat;
+          ctx.fillRect(0, 0, W, H);
+        }
+        ctx.restore();
+
+        // Lyric overlay strictly inside Instagram Reels safe zone
+        drawTypography(t);
+
+        // Soft whisper outro fade during last 0.65s (stays moonlit, never hard-black)
+        const outroDim = smooth((t - 21.20) / 0.73) * 0.36;
+        if (outroDim > 0.004) {
+          ctx.fillStyle = rgba([6, 2, 6], outroDim);
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+
+      // Deterministic Playwright frame-stepping hooks
+      window.renderFrame = renderFrame;
+      window.seekTo = renderFrame;
+      window.getDuration = () => DURATION;
+
+      // Render opening frame immediately on load
+      renderFrame(0);
+    })();
+  </script>
+</body>
+</html>
