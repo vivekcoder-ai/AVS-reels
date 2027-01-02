@@ -37,6 +37,11 @@ Before writing any HTML/Canvas code:
 ## 3. Draft Timeline & Build Full-Bleed Animated `scenes/<slug>.html`
 
 - Map every second (`0.000s → exact duration`) before coding.
+- **First-1.5s Scroll-Stopper Hook (for YouTube `Stayed to watch` 55–65%+ & IG 3s hold):**
+  - **Zero fade-in from black:** At `t = 0.0s`, render the complete hero poster frame immediately (full opacity, bright warm glowing focal subject against deep dark indigo contrast, crisp instant readability).
+  - **Instant hook line (`0.0s → 1.5s`):** Show a bold, readable 3–5 word opening hook or first lyric caption right at `t = 0.0s` (or immediately on vocal onset if vocal starts `<= 0.5s`; never leave a blank dark frame for the first 1.5s).
+  - **Immediate motion in first `1.0s`:** Drive visible life from frame 0 (gentle zoom-in/camera push, warm glow pulse, drifting particles/rain, or immediate character gesture) so it never looks like a static image.
+  - **Fast audio onset:** Prefer Shorts/clips where voice begins within `0.0–0.5s` (flag/skip long dead-air silent intros > 1.5s when picking automated candidates).
 - Build a **full-bleed `1080×1920` living animated world** — apply reference screenshots to **character style only** unless asked otherwise.
 - Drive every animation deterministically from `t` inside `window.renderFrame(t)` using a seeded PRNG (e.g., Mulberry32). Expose `window.seekTo = renderFrame` and `window.getDuration = () => DURATION`.
 - Place 2–3 subtle diegetic `AVS` / `A V S` marks physically inside real objects (glass etch, brass engraving, ring, book spine, chalkboard, doorway plate, water reflection).
