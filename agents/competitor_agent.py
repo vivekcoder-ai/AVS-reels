@@ -251,19 +251,25 @@ def list_unused_shorts(
     min_sec: int = 13,
     max_sec: int = 32,
 ) -> list[dict[str, Any]]:
-    """Return copyright-filtered, unused YouTube Shorts ranked for @avs_alfaaz (15-28s sweet spot first)."""
+    """Return unused `manual_priority` links FIRST, then filtered trending YouTube Shorts."""
     c_path = csv_path or SWIPE_FILE_DEFAULT
     if not c_path.exists():
         return []
     used_ids = set(load_used_sources(used_path).get("used", {}).keys())
+    manual_picks: list[dict[str, Any]] = []
     candidates: list[dict[str, Any]] = []
     with c_path.open("r", encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
-            if str(row.get("source_type", "")).strip() != "youtube_short":
-                continue
+            stype = str(row.get("source_type", "")).strip()
             sid = str(row.get("source_id", "")).strip()
             url = str(row.get("url", "")).strip()
             if not sid or not url or sid in used_ids:
+                continue
+            if stype == "manual_priority":
+                row["_rank_score"] = 1e12
+                manual_picks.append(row)
+                continue
+            if stype != "youtube_short":
                 continue
             title_str = str(row.get("title_or_file", ""))
             chan_str = str(row.get("channel_or_creator", ""))
@@ -281,7 +287,7 @@ def list_unused_shorts(
             row["_rank_score"] = views * sweet_bonus
             candidates.append(row)
     candidates.sort(key=lambda r: float(r.get("_rank_score", 0.0)), reverse=True)
-    return candidates
+    return manual_picks + candidates
 
 
 def _save_processed_videos(tracker_path: Path, data: dict[str, Any]) -> None:
