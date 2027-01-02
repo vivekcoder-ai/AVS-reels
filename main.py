@@ -69,18 +69,32 @@ def _added_timestamp(file_path: Path) -> float:
         return float("inf")
 
 
+def _load_priority_list(priority_path: Path) -> list[str]:
+    """Read optional `audio_bank/priority_queue.json` (`{"priority": ["slug.mp3", ...]}`)."""
+    if not priority_path.exists():
+        return []
+    try:
+        raw = json.loads(priority_path.read_text(encoding="utf-8"))
+        items = raw.get("priority", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+        return [str(x).strip() for x in items if str(x).strip()]
+    except Exception:
+        return []
+
+
 def find_next_pair(
     audio_dir: Path,
     scenes_dir: Path,
     tracker_path: Path,
     reprocess: bool = False,
 ) -> tuple[Path, Path] | None:
-    """Find the oldest unprocessed `audio_bank/<name>.mp3|.wav` with matching `scenes/<name>.html` (FIFO)."""
+    """Find the next unprocessed pair: `priority_queue.json` first, then FIFO (oldest added first)."""
     if not audio_dir.exists() or not scenes_dir.exists():
         return None
     processed = set() if reprocess else set(load_processed_log(tracker_path).get("processed", {}).keys())
 
     ready: list[tuple[float, str, Path, Path]] = []
+    ready_by_name: dict[str, tuple[Path, Path]] = {}
+    ready_by_stem: dict[str, tuple[Path, Path]] = {}
     for audio_path in audio_dir.iterdir():
         if not audio_path.is_file() or audio_path.suffix.lower() not in AUDIO_EXTENSIONS:
             continue
@@ -89,9 +103,22 @@ def find_next_pair(
         html_path = scenes_dir / f"{audio_path.stem}.html"
         if html_path.exists() and html_path.is_file():
             ready.append((_added_timestamp(audio_path), audio_path.name, audio_path, html_path))
+            ready_by_name[audio_path.name.lower()] = (audio_path, html_path)
+            ready_by_stem[audio_path.stem.lower()] = (audio_path, html_path)
 
     if not ready:
         return None
+
+    # 1. Check explicit manual priority queue first (skips already-processed entries automatically)
+    priority_items = _load_priority_list(audio_dir / "priority_queue.json")
+    for entry in priority_items:
+        key = entry.lower()
+        if key in ready_by_name:
+            return ready_by_name[key]
+        if key in ready_by_stem:
+            return ready_by_stem[key]
+
+    # 2. Default FIFO order (oldest added first)
     ready.sort(key=lambda item: (item[0], item[1]))
     _, _, chosen_audio, chosen_html = ready[0]
     return chosen_audio, chosen_html
